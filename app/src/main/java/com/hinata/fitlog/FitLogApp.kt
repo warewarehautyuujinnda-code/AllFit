@@ -5,9 +5,12 @@ import com.hinata.fitlog.data.AppDatabase
 import com.hinata.fitlog.data.FitLogRepository
 import com.hinata.fitlog.data.PlanRepository
 import com.hinata.fitlog.data.RunningRepository
+import com.hinata.fitlog.data.ServerSync
+import com.hinata.fitlog.data.ServerSyncStore
 import com.hinata.fitlog.data.StrengthRepository
 import com.hinata.fitlog.data.TabVisibilityStore
 import com.hinata.fitlog.data.WeightGoalStore
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -37,6 +40,28 @@ class FitLogApp : Application() {
     val tabVisibilityStore: TabVisibilityStore by lazy { TabVisibilityStore(this) }
 
     val planRepository: PlanRepository by lazy { PlanRepository(database) }
+
+    /** 自宅サーバー（ラズパイ）の送り先・合言葉と、送った結果の保存先 */
+    val serverSyncStore: ServerSyncStore by lazy { ServerSyncStore(this) }
+
+    /** 体重・筋トレの記録の写しをラズパイへ送る係 */
+    val serverSync: ServerSync by lazy { ServerSync(this, repository, serverSyncStore) }
+
+    /**
+     * 画面を開いたとき・閉じたときに呼ぶ。Wi-Fi につながっていて、前回から記録が
+     * 変わっているときだけ、裏でラズパイへ送る。失敗してもアプリには何も起きない。
+     */
+    fun syncToServerInBackground() {
+        applicationScope.launch {
+            try {
+                serverSync.sync(manual = false)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // 自動送信の失敗でアプリを落とさない。結果は次に送れたときに分かる
+            }
+        }
+    }
 
     override fun onCreate() {
         super.onCreate()

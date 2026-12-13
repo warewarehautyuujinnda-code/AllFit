@@ -17,4 +17,16 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+
+    // 画面を開いたとき・閉じたときに、記録の写しを自宅のラズパイへ送る。
+    // 実際に送るのは Wi-Fi につながっていて、前回から記録が変わっているときだけ（ServerSync）。
+    override fun onStart() {
+        super.onStart()
+        (application as FitLogApp).syncToServerInBackground()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        (application as FitLogApp).syncToServerInBackground()
+    }
 }

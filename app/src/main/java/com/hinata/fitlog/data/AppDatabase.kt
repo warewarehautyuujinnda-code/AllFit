@@ -31,7 +31,9 @@ import com.hinata.fitlog.data.entity.WeeklyStrengthTargetEntity
 import java.util.UUID
 
 /**
- * アプリのローカルDB（Room）。外部サーバーには一切送信せず端末内に保存する。
+ * アプリのローカルDB（Room）。記録は端末内に保存する。
+ * 体重・筋トレの写しだけを、自宅のラズパイ（インターネットには非公開）へ送る（[ServerSync]）。
+ * それ以外の外部サーバーへは送信しない。
  */
 @Database(
     entities = [
@@ -47,7 +49,7 @@ import java.util.UUID
         WeeklyStrengthTargetEntity::class,
         ExerciseEntity::class,
     ],
-    version = 9,
+    version = 10,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -269,6 +271,19 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * 筋トレのセットに RPE（きつさ）を足した。翌日のメニューを決めるときに
+         * 「前回どれだけ追い込んだか」を使えるようにするため。
+         *
+         * 列の追加だけなので既存の記録はそのまま残る。過去のセットの RPE は分からないので null のままにし、
+         * 推測した値は入れない。破壊的フォールバックは使わない（利用者の実データが消えるため）。
+         */
+        private val MIGRATION_9_10 = object : Migration(9, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE strength_set ADD COLUMN rpe REAL")
+            }
+        }
+
         @Volatile
         private var INSTANCE: AppDatabase? = null
 
@@ -280,7 +295,7 @@ abstract class AppDatabase : RoomDatabase() {
                     "fitlog.db",
                 ).addMigrations(
                     MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6,
-                    MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9,
+                    MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10,
                 ).build()
                     .also { INSTANCE = it }
             }

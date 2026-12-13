@@ -48,4 +48,22 @@ class NumberInputTest {
     fun `必須項目は未入力なら失敗する`() {
         assertNull(parseRequiredDouble(""))
     }
+
+    @Test
+    fun `RPE は未入力なら null 値、1〜10 なら小数も受け付ける`() {
+        assertNull(parseOptionalRpe("")!!.value)
+        assertEquals(8.0, parseOptionalRpe("8")!!.value!!, 0.0)
+        assertEquals(7.5, parseOptionalRpe(" 7.5 ")!!.value!!, 0.0)
+        assertEquals(1.0, parseOptionalRpe("1")!!.value!!, 0.0)
+        assertEquals(10.0, parseOptionalRpe("10")!!.value!!, 0.0)
+    }
+
+    @Test
+    fun `RPE は範囲外や数値でない入力を解析失敗にする`() {
+        assertNull(parseOptionalRpe("0"))
+        assertNull(parseOptionalRpe("10.5"))
+        assertNull(parseOptionalRpe("-3"))
+        assertNull(parseOptionalRpe("きつい"))
+        assertNull(parseOptionalRpe("NaN"))
+    }
 }
