@@ -121,7 +121,7 @@ class StrengthRepository(private val db: AppDatabase) {
 
     /**
      * 種目を一覧から削除する。**表示から外すだけで、定義・記録・説明・メモはすべて残す**
-     * （CLAUDE.md の絶対ルール）。同じ名前で追加し直せば、説明も記録もそのままに再び一覧へ出る。
+     * （AGENTS.md の絶対ルール）。同じ名前で追加し直せば、説明も記録もそのままに再び一覧へ出る。
      */
     suspend fun hideExercise(name: String, part: String?) = withContext(Dispatchers.IO) {
         val trimmed = name.trim()

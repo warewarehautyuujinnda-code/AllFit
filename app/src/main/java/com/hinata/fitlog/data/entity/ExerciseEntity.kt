@@ -15,7 +15,7 @@ import kotlinx.serialization.Serializable
  * 種目を結ぶキー。種目の性質（プロパティ）を増やすときはこのテーブルに列を足す。書き出しJSONにも
  * 含めるので、AI に渡したときに記録と説明を突き合わせて読める。
  *
- * 一覧からの削除は [hiddenAt] を入れる論理削除だけで行い、行も記録も消さない（CLAUDE.md の絶対ルール）。
+ * 一覧からの削除は [hiddenAt] を入れる論理削除だけで行い、行も記録も消さない（AGENTS.md の絶対ルール）。
  */
 @Serializable
 @Entity(tableName = "exercise")

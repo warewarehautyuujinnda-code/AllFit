@@ -12,7 +12,7 @@ import kotlinx.coroutines.flow.Flow
  * 種目の定義（[ExerciseEntity]）。
  *
  * **このDAOには削除のクエリを置かない。** 種目の「削除」は [hide] による論理削除だけで行い、
- * 行そのものは消さない（CLAUDE.md の絶対ルール）。REPLACE も競合行の削除を伴うため使わない。
+ * 行そのものは消さない（AGENTS.md の絶対ルール）。REPLACE も競合行の削除を伴うため使わない。
  * この決まりは ExerciseRetentionRuleTest が検査している。
  */
 @Dao
