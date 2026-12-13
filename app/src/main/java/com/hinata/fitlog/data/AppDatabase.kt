@@ -31,7 +31,9 @@ import com.hinata.fitlog.data.entity.WeeklyStrengthTargetEntity
 import java.util.UUID
 
 /**
- * アプリのローカルDB（Room）。外部サーバーには一切送信せず端末内に保存する。
+ * アプリのローカルDB（Room）。記録は端末内に保存する。
+ * 体重・筋トレの写しだけを、自宅のラズパイ（インターネットには非公開）へ送る（[ServerSync]）。
+ * それ以外の外部サーバーへは送信しない。
  */
 @Database(
     entities = [
