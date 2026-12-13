@@ -4,6 +4,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
@@ -35,6 +36,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -44,6 +46,7 @@ import com.hinata.fitlog.ui.common.DatePickerField
 import com.hinata.fitlog.ui.common.DateUtil
 import com.hinata.fitlog.ui.common.RecordCard
 import com.hinata.fitlog.ui.home.WeightChart
+import com.hinata.fitlog.ui.theme.WhimsicalScreenHeader
 import kotlinx.coroutines.launch
 
 @Composable
@@ -63,6 +66,8 @@ fun WeightScreen(viewModel: WeightViewModel = viewModel()) {
     val scope = rememberCoroutineScope()
 
     Scaffold(
+        containerColor = Color.Transparent,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         snackbarHost = { SnackbarHost(snackbarHostState) },
     ) { innerPadding ->
         // 履歴の遅延読み込みを保つため、入力フォームと履歴を1つの LazyColumn にまとめている
@@ -75,7 +80,10 @@ fun WeightScreen(viewModel: WeightViewModel = viewModel()) {
                 .padding(16.dp),
         ) {
             item {
-                Text("体重の記録", style = MaterialTheme.typography.titleLarge)
+                WhimsicalScreenHeader(
+                    title = "体重の記録",
+                    subtitle = DateUtil.today(),
+                )
             }
 
             item {

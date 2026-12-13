@@ -3,6 +3,7 @@ package com.hinata.fitlog.ui.settings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -28,6 +29,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -35,6 +37,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.hinata.fitlog.data.ServerSettings
 import com.hinata.fitlog.data.ServerSyncStatus
 import com.hinata.fitlog.ui.navigation.Destination
+import com.hinata.fitlog.ui.theme.WhimsicalScreenHeader
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -52,7 +55,10 @@ fun SettingsScreen(viewModel: SettingsViewModel = viewModel()) {
     val sending by viewModel.sending.collectAsState()
     val toggleableTabs = Destination.entries.filter { it.toggleable }
 
-    Scaffold { innerPadding ->
+    Scaffold(
+        containerColor = Color.Transparent,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+    ) { innerPadding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -61,7 +67,7 @@ fun SettingsScreen(viewModel: SettingsViewModel = viewModel()) {
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text("設定", style = MaterialTheme.typography.titleLarge)
+            WhimsicalScreenHeader(title = "設定")
 
             Text("表示するタブ", style = MaterialTheme.typography.titleMedium)
             Text(

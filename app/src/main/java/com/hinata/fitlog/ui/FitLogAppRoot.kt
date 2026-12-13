@@ -3,18 +3,21 @@ package com.hinata.fitlog.ui
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
-import androidx.compose.material3.Icon
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -46,10 +49,13 @@ import com.hinata.fitlog.ui.feedback.FeedbackButtonSize
 import com.hinata.fitlog.ui.feedback.captureWindow
 import com.hinata.fitlog.ui.home.HomeScreen
 import com.hinata.fitlog.ui.meal.MealScreen
+import com.hinata.fitlog.ui.navigation.ConstellationDockHeight
+import com.hinata.fitlog.ui.navigation.ConstellationTriangleDock
 import com.hinata.fitlog.ui.navigation.Destination
 import com.hinata.fitlog.ui.running.RunningScreen
 import com.hinata.fitlog.ui.settings.SettingsScreen
 import com.hinata.fitlog.ui.strength.StrengthScreen
+import com.hinata.fitlog.ui.theme.WhimsicalBackdropHost
 import com.hinata.fitlog.ui.weight.WeightScreen
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -69,8 +75,12 @@ private fun Context.findActivity(): Activity {
 }
 
 /**
- * アプリのルート。下部ナビゲーションで画面を切り替える。設定で非表示にしたタブは除外される
- * （ホームと設定は常に表示）。全画面共通のフィードバックボタンもここでオーバーレイ表示する。
+ * アプリのルート。
+ *
+ * 背景写真・動的幾何学ライン（[WhimsicalBackdropHost]）と、
+ * 動的な三角ナビゲーション（[ConstellationTriangleDock]）を外殻として一括管理し、
+ * 各画面（[NavHost] 内）はその中身だけに集中できる構造にしている。
+ * 設定で非表示にしたタブは三角ノードから自動除外される（ホームと設定は常に表示）。
  */
 @Composable
 fun FitLogAppRoot() {
@@ -81,53 +91,73 @@ fun FitLogAppRoot() {
     var captured by remember { mutableStateOf<ImageBitmap?>(null) }
     val visibleTabs by app.tabVisibilityStore.visibleTabs.collectAsState()
 
-    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        Scaffold(
-            bottomBar = {
-                val navBackStackEntry by navController.currentBackStackEntryAsState()
-                val currentDestination = navBackStackEntry?.destination
+    val navBackStackEntry by navController.currentBackStackEntryAsState()
+    val currentNavDestination = navBackStackEntry?.destination
+    val activeDestination = remember(currentNavDestination) {
+        Destination.entries.firstOrNull { dest ->
+            currentNavDestination?.hierarchy?.any { it.route == dest.route } == true
+        } ?: Destination.HOME
+    }
 
-                NavigationBar {
-                    // 非表示に設定されたタブは下部ナビゲーションから外す。ホーム・設定は常に残す
-                    val shownDestinations = Destination.entries.filter {
-                        !it.toggleable || it in visibleTabs
-                    }
-                    shownDestinations.forEach { dest ->
-                        val selected = currentDestination?.hierarchy?.any {
-                            it.route == dest.route
-                        } == true
-                        NavigationBarItem(
-                            selected = selected,
-                            onClick = {
-                                navController.navigate(dest.route) {
-                                    // バックスタックが積み上がらないようホームまで戻す
-                                    popUpTo(Destination.HOME.route) {
-                                        saveState = true
-                                    }
-                                    launchSingleTop = true
-                                    restoreState = true
-                                }
-                            },
-                            icon = { Icon(dest.icon, contentDescription = dest.label) },
-                            label = { Text(dest.label) },
-                        )
-                    }
-                }
-            },
-        ) { innerPadding ->
-            NavHost(
-                navController = navController,
-                startDestination = Destination.HOME.route,
-                modifier = Modifier.padding(innerPadding),
+    // 非表示に設定されたタブは三角ナビゲーションから外す。ホーム・設定は常に残す
+    val shownDestinations = remember(visibleTabs) {
+        Destination.entries.filter { !it.toggleable || it in visibleTabs }
+    }
+
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        WhimsicalBackdropHost(activeDestination = activeDestination) {
+            // 三角ドックとシステムバー分の安全余白をコンテンツ領域へ渡すことで、
+            // 今後の画面改修で項目が増えても三角ボタンと重ならないようにする
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .padding(PaddingValues(bottom = ConstellationDockHeight)),
             ) {
-                composable(Destination.HOME.route) { HomeScreen() }
-                composable(Destination.WEIGHT.route) { WeightScreen() }
-                composable(Destination.STRENGTH.route) { StrengthScreen() }
-                composable(Destination.RUNNING.route) { RunningScreen() }
-                composable(Destination.MEAL.route) { MealScreen() }
-                composable(Destination.DATA.route) { DataScreen() }
-                composable(Destination.SETTINGS.route) { SettingsScreen() }
+                NavHost(
+                    navController = navController,
+                    startDestination = Destination.HOME.route,
+                    enterTransition = {
+                        fadeIn(animationSpec = tween(360)) +
+                            scaleIn(initialScale = 0.975f, animationSpec = tween(360))
+                    },
+                    exitTransition = {
+                        fadeOut(animationSpec = tween(220))
+                    },
+                    popEnterTransition = {
+                        fadeIn(animationSpec = tween(320)) +
+                            scaleIn(initialScale = 0.98f, animationSpec = tween(320))
+                    },
+                    popExitTransition = {
+                        fadeOut(animationSpec = tween(200))
+                    },
+                ) {
+                    composable(Destination.HOME.route) { HomeScreen() }
+                    composable(Destination.WEIGHT.route) { WeightScreen() }
+                    composable(Destination.STRENGTH.route) { StrengthScreen() }
+                    composable(Destination.RUNNING.route) { RunningScreen() }
+                    composable(Destination.MEAL.route) { MealScreen() }
+                    composable(Destination.DATA.route) { DataScreen() }
+                    composable(Destination.SETTINGS.route) { SettingsScreen() }
+                }
             }
+
+            ConstellationTriangleDock(
+                destinations = shownDestinations,
+                selectedDestination = activeDestination,
+                onSelect = { dest ->
+                    navController.navigate(dest.route) {
+                        // バックスタックが積み上がらないようホームまで戻す
+                        popUpTo(Destination.HOME.route) {
+                            saveState = true
+                        }
+                        launchSingleTop = true
+                        restoreState = true
+                    }
+                },
+                modifier = Modifier.align(Alignment.BottomCenter),
+            )
         }
 
         var grabbed by remember { mutableStateOf(false) }

@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Compose を使うため、ベースは Material3 の NoActionBar テーマにする -->
-    <style name="Theme.FitLog" parent="android:Theme.Material.Light.NoActionBar" />
+    <!-- Compose を使うため、ベースはダーク系の NoActionBar テーマにして起動時の白フラッシュを防ぐ -->
+    <style name="Theme.FitLog" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#0D0F1D</item>
+    </style>
 </resources>

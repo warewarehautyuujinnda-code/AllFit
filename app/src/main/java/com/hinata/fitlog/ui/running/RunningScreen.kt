@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -33,6 +34,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -45,6 +47,7 @@ import com.hinata.fitlog.running.RunTrackState
 import com.hinata.fitlog.running.RunTrackingController
 import com.hinata.fitlog.running.hasTrackingPermissions
 import com.hinata.fitlog.running.trackingPermissions
+import com.hinata.fitlog.ui.theme.WhimsicalScreenHeader
 import java.time.LocalDate
 import kotlinx.coroutines.launch
 
@@ -164,7 +167,11 @@ private fun RunningMainScreen(
         }
     }
 
-    Scaffold(snackbarHost = { SnackbarHost(snackbarHostState) }) { innerPadding ->
+    Scaffold(
+        containerColor = Color.Transparent,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        snackbarHost = { SnackbarHost(snackbarHostState) },
+    ) { innerPadding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -172,14 +179,12 @@ private fun RunningMainScreen(
                 .verticalScroll(rememberScrollState())
                 .padding(16.dp),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text("ランニング", style = MaterialTheme.typography.titleLarge)
-                TextButton(onClick = onOpenList) { Text("記録") }
-            }
+            WhimsicalScreenHeader(
+                title = "ランニング",
+                actions = {
+                    TextButton(onClick = onOpenList) { Text("記録") }
+                },
+            )
 
             RunningWeekCalendar(
                 records = items,

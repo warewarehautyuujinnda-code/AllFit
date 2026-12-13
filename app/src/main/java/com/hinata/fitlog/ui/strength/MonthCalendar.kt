@@ -16,7 +16,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material3.Card
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -32,6 +31,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hinata.fitlog.domain.PartBadge
+import com.hinata.fitlog.ui.theme.WhimsicalColors
+import com.hinata.fitlog.ui.theme.WhimsicalGlassCard
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.YearMonth
@@ -73,23 +74,32 @@ fun MonthCalendar(
     val gridStart = firstOfMonth.minusDays(offset.toLong())
     val weeks = (offset + yearMonth.lengthOfMonth() + 6) / 7
 
-    Card(modifier = modifier.fillMaxWidth()) {
+    WhimsicalGlassCard(modifier = modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 IconButton(onClick = onPrevMonth) {
-                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "前の月")
+                    Icon(
+                        Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                        contentDescription = "前の月",
+                        tint = WhimsicalColors.DuskMutedText,
+                    )
                 }
                 Text(
                     "${yearMonth.year}年${yearMonth.monthValue}月",
                     style = MaterialTheme.typography.titleMedium,
+                    color = WhimsicalColors.StarlightText,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.weight(1f),
                 )
                 IconButton(onClick = onNextMonth) {
-                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "次の月")
+                    Icon(
+                        Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        contentDescription = "次の月",
+                        tint = WhimsicalColors.DuskMutedText,
+                    )
                 }
             }
 
@@ -98,7 +108,7 @@ fun MonthCalendar(
                     Text(
                         label,
                         style = MaterialTheme.typography.labelSmall,
-                        color = weekdayColor(index, MaterialTheme.colorScheme.onSurfaceVariant),
+                        color = weekdayColor(index, WhimsicalColors.DuskMutedText),
                         textAlign = TextAlign.Center,
                         modifier = Modifier.weight(1f),
                     )
@@ -123,7 +133,7 @@ fun MonthCalendar(
             }
 
             TextButton(onClick = onToday, modifier = Modifier.align(Alignment.End)) {
-                Text("今日へ")
+                Text("今日へ", color = WhimsicalColors.MoonlightGold)
             }
         }
     }
@@ -139,29 +149,34 @@ private fun DayCell(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val shape = RoundedCornerShape(6.dp)
-    val numberColor = if (inMonth) {
-        weekdayColor(date.dayOfWeek.mondayFirstIndex(), MaterialTheme.colorScheme.onSurface)
-    } else {
-        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
+    val shape = RoundedCornerShape(10.dp)
+    val numberColor = when {
+        selected -> WhimsicalColors.MoonlightGold
+        inMonth -> weekdayColor(date.dayOfWeek.mondayFirstIndex(), WhimsicalColors.StarlightText)
+        else -> WhimsicalColors.DuskMutedText.copy(alpha = 0.35f)
     }
-    val outline = MaterialTheme.colorScheme.outline
 
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = modifier
-            .padding(1.dp)
+            .padding(1.5.dp)
             .defaultMinSize(minHeight = 52.dp)
             .clip(shape)
             .background(if (selected) SelectedDayBackground else Color.Transparent)
-            .then(if (isToday && !selected) Modifier.border(1.dp, outline, shape) else Modifier)
+            .then(
+                when {
+                    selected -> Modifier.border(1.2.dp, SelectedDayBorder, shape)
+                    isToday -> Modifier.border(1.dp, WhimsicalColors.MoonlightGold.copy(alpha = 0.6f), shape)
+                    else -> Modifier
+                },
+            )
             .clickable(onClickLabel = "${date.monthValue}月${date.dayOfMonth}日を選ぶ") { onClick() }
             .padding(vertical = 3.dp),
     ) {
         Text(
             date.dayOfMonth.toString(),
             style = MaterialTheme.typography.bodySmall,
-            fontWeight = if (isToday) FontWeight.Bold else FontWeight.Normal,
+            fontWeight = if (selected || isToday) FontWeight.Bold else FontWeight.Normal,
             color = numberColor,
         )
         // 1日に鍛えた部位は多くても数個。横に並べきれない分は次の行に折り返す
