@@ -5,7 +5,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * 「種目のデータは消さない」という決まり（CLAUDE.md）をコード側で守り続けるための検査。
+ * 「種目のデータは消さない」という決まり（AGENTS.md）をコード側で守り続けるための検査。
  *
  * 種目の削除は [com.hinata.fitlog.data.dao.ExerciseDao.hide] による論理削除だけで行い、
  * 行そのものは消さない。あとから「一覧から消えるのだから DB からも消してよい」と
@@ -42,7 +42,7 @@ class ExerciseRetentionRuleTest {
             forbidden.filter { it.containsMatchIn(code) }.map { file.path }
         }
         assertTrue(
-            "種目の定義は論理削除だけで扱う決まり（CLAUDE.md）に反している: " + offenders.joinToString(),
+            "種目の定義は論理削除だけで扱う決まり（AGENTS.md）に反している: " + offenders.joinToString(),
             offenders.isEmpty(),
         )
     }

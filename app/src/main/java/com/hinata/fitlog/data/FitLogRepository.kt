@@ -191,7 +191,7 @@ class FitLogRepository(private val db: AppDatabase) {
      * すべての記録を削除する（FR-13）。4テーブルが中途半端に消えないよう一括で行う。
      *
      * 種目の定義（説明）はここでも消さない。利用者が書いた種目の説明は記録そのものではなく、
-     * 消さずに残す決まりにしている（CLAUDE.md の絶対ルール）。
+     * 消さずに残す決まりにしている（AGENTS.md の絶対ルール）。
      */
     suspend fun deleteAll() = withContext(Dispatchers.IO) {
         db.withTransaction {

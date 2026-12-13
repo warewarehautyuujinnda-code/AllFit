@@ -160,7 +160,7 @@ class StrengthViewModel(app: Application) : AndroidViewModel(app) {
 
     /**
      * 種目を一覧から削除する。表示から外すだけで、記録・説明・メモはDBにそのまま残る
-     * （CLAUDE.md の絶対ルール）。
+     * （AGENTS.md の絶対ルール）。
      */
     fun hideExercise(name: String, part: BodyPart?) {
         viewModelScope.launch {
