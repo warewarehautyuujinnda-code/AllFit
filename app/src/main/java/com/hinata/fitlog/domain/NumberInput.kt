@@ -34,6 +34,18 @@ fun parseOptionalInt(text: String): Parsed<Int>? {
 }
 
 /**
+ * 任意入力の RPE（きつさ）を解析する。
+ * 未入力なら null 値、1〜10 の有限な数（7.5 のような小数も可）ならその値、
+ * それ以外（数値でない・範囲外・NaN や Infinity）は解析失敗として null を返す。
+ */
+fun parseOptionalRpe(text: String): Parsed<Double>? {
+    val trimmed = text.trim()
+    if (trimmed.isEmpty()) return Parsed(null)
+    val value = trimmed.toDoubleOrNull() ?: return null
+    return if (value.isFinite() && value in 1.0..10.0) Parsed(value) else null
+}
+
+/**
  * 必須入力の小数を解析する。未入力・数値でない・0以下・非有限値はすべて null を返す。
  */
 fun parseRequiredDouble(text: String): Double? {

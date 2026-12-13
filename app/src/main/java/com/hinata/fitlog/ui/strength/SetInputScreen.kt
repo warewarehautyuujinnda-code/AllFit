@@ -48,10 +48,11 @@ import com.hinata.fitlog.domain.bodyPartLabel
 import com.hinata.fitlog.domain.formatAmount
 import com.hinata.fitlog.ui.common.DatePickerField
 
-/** 入力中の1セット分の状態。重量・回数はどちらも任意 */
-private class SetInput(weight: String = "", reps: String = "") {
+/** 入力中の1セット分の状態。重量・回数・RPE はどれも任意 */
+private class SetInput(weight: String = "", reps: String = "", rpe: String = "") {
     var weight by mutableStateOf(weight)
     var reps by mutableStateOf(reps)
+    var rpe by mutableStateOf(rpe)
 }
 
 /**
@@ -60,6 +61,8 @@ private class SetInput(weight: String = "", reps: String = "") {
  * 新しい行を追加すると直前の行の値をコピーするため、値が変わらないセットは
  * そのまま追加するだけで済み、変えたいセットだけをその行で編集すればよい。
  * 重量・回数はいずれも任意（自重トレを記録できるようにするため）。
+ * RPE（きつさ）も任意。行を追加したときは重量・回数だけをコピーし、RPE はコピーしない。
+ * きつさはセットごとに変わるもので、写した値がそのまま残ると実際とずれた記録になるため。
  *
  * その回のメモも書ける。感覚や感想を種目に紐づけて積み上げていくための欄で、
  * 書き出したJSONにも入るため、あとからAIに渡したときに数字だけでは分からない部分が読める。
@@ -77,7 +80,7 @@ fun SetInputScreen(
     snackbarHostState: SnackbarHostState,
     onDateChange: (String) -> Unit,
     onBack: () -> Unit,
-    onSave: (sets: List<Pair<String, String>>, memo: String) -> Unit,
+    onSave: (sets: List<SetDraft>, memo: String) -> Unit,
 ) {
     val sets = remember { mutableStateListOf(SetInput()) }
     var memo by rememberSaveable { mutableStateOf("") }
@@ -157,7 +160,8 @@ fun SetInputScreen(
             }
 
             Text(
-                "重量・回数は空欄のままでも記録できます（自重トレなど）",
+                "重量・回数・RPE は空欄のままでも記録できます（自重トレなど）。" +
+                    "RPE はきつさの目安で、10 = もう1回もできない、9 = あと1回、8 = あと2回",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 4.dp),
@@ -206,6 +210,16 @@ fun SetInputScreen(
                             .weight(1f)
                             .padding(start = 8.dp),
                     )
+                    OutlinedTextField(
+                        value = set.rpe,
+                        onValueChange = { set.rpe = it },
+                        label = { Text("RPE") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        modifier = Modifier
+                            .weight(0.8f)
+                            .padding(start = 8.dp),
+                    )
                     IconButton(
                         onClick = { sets.removeAt(index) },
                         enabled = sets.size > 1,
@@ -244,7 +258,7 @@ fun SetInputScreen(
             )
 
             Button(
-                onClick = { onSave(sets.map { it.weight to it.reps }, memo) },
+                onClick = { onSave(sets.map { SetDraft(it.weight, it.reps, it.rpe) }, memo) },
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = 16.dp),
@@ -255,13 +269,15 @@ fun SetInputScreen(
     }
 }
 
-/** セットごとの「重量kg×回数」を並べて表示する。両方未入力のセットは "-" になる */
+/** セットごとの「重量kg×回数」と RPE を並べて表示する。重量・回数・RPE がすべて未入力のセットは "-" になる */
 private fun describeRecord(record: StrengthRecordWithSets): String {
     val detail = record.sets.sortedBy { it.setIndex }.joinToString(" / ") { set ->
-        listOfNotNull(
+        val amount = listOfNotNull(
             set.weight?.let { "${formatAmount(it)}kg" },
             set.reps?.let { "${it}回" },
-        ).joinToString("×").ifEmpty { "-" }
+        ).joinToString("×")
+        val rpe = set.rpe?.let { "RPE${formatAmount(it)}" }
+        listOfNotNull(amount.ifEmpty { null }, rpe).joinToString(" ").ifEmpty { "-" }
     }
     return detail.ifEmpty { "記録あり" }
 }

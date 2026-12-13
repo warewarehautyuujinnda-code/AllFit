@@ -50,7 +50,7 @@ class FitLogBackupTest {
             )
         ),
         strengthSet = listOf(
-            StrengthSetEntity(id = "ss1", recordId = "s1", setIndex = 0, weight = 60.0, reps = 10),
+            StrengthSetEntity(id = "ss1", recordId = "s1", setIndex = 0, weight = 60.0, reps = 10, rpe = 8.5),
             StrengthSetEntity(id = "ss2", recordId = "s1", setIndex = 1, weight = 55.0, reps = 8),
         ),
         running = listOf(
@@ -124,6 +124,23 @@ class FitLogBackupTest {
         )
         assertTrue(decoded.exercise.isEmpty())
         assertEquals(null, decoded.strength.single().memo)
+    }
+
+    @Test
+    fun `セットの RPE も書き出して読み込める`() {
+        val json = exportJson.encodeToString(FitLogBackup.serializer(), backup)
+        assertTrue("\"rpe\": 8.5" in json)
+        // 未入力の RPE も null として明示的に書き出す
+        assertTrue("\"rpe\": null" in json)
+    }
+
+    @Test
+    fun `RPE が無い古いファイルも読み込める`() {
+        val decoded = importJson.decodeFromString(
+            FitLogBackup.serializer(),
+            """{"strengthSet":[{"id":"ss1","recordId":"s1","setIndex":0,"weight":60.0,"reps":10}]}""",
+        )
+        assertEquals(null, decoded.strengthSet.single().rpe)
     }
 
     @Test

@@ -1,5 +1,6 @@
 package com.hinata.fitlog.data
 
+import com.hinata.fitlog.data.entity.StrengthSetEntity
 import com.hinata.fitlog.data.entity.WeightEntity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -69,5 +70,28 @@ class ImportedRecordMergeTest {
         val merged = merge(imported, local).single()
         assertEquals(18.0, merged.fat!!, 0.0)
         assertEquals(imported.single().copy(createdAt = "2026-09-10T21:30:00Z"), merged)
+    }
+
+    @Test
+    fun `RPE が無い古いバックアップを読んでも端末のセットの RPE は残す`() {
+        val local = listOf(StrengthSetEntity(id = "ss1", recordId = "s1", setIndex = 0, weight = 60.0, reps = 8, rpe = 8.5))
+        val imported = listOf(StrengthSetEntity(id = "ss1", recordId = "s1", setIndex = 0, weight = 60.0, reps = 8))
+
+        assertEquals(8.5, keepKnownRpe(imported, local).single().rpe!!, 0.0)
+    }
+
+    @Test
+    fun `読み込んだセットに RPE があればそちらを使う`() {
+        val local = listOf(StrengthSetEntity(id = "ss1", recordId = "s1", setIndex = 0, reps = 8, rpe = 8.5))
+        val imported = listOf(StrengthSetEntity(id = "ss1", recordId = "s1", setIndex = 0, reps = 8, rpe = 9.0))
+
+        assertEquals(9.0, keepKnownRpe(imported, local).single().rpe!!, 0.0)
+    }
+
+    @Test
+    fun `端末に無いセットの RPE は空のまま`() {
+        val imported = listOf(StrengthSetEntity(id = "ss9", recordId = "s9", setIndex = 0, reps = 8))
+
+        assertNull(keepKnownRpe(imported, emptyList()).single().rpe)
     }
 }
