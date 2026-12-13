@@ -34,6 +34,7 @@ fun HomeScreen(viewModel: HomeViewModel = viewModel()) {
     val goal by viewModel.weightGoal.collectAsState()
     val weeklyGoal by viewModel.weeklyGoalSummary.collectAsState()
     val recommendation by viewModel.todayRecommendation.collectAsState()
+    val sections by viewModel.sections.collectAsState()
 
     LazyColumn(
         modifier = Modifier
@@ -63,11 +64,11 @@ fun HomeScreen(viewModel: HomeViewModel = viewModel()) {
         }
 
         item {
-            SummaryGrid(summary)
+            SummaryGrid(summary, showMeal = sections.showMeal)
         }
 
         item {
-            WeeklyGoalSection(weeklyGoal)
+            WeeklyGoalSection(weeklyGoal, showRunning = sections.showRunning)
         }
 
         item {
@@ -85,11 +86,14 @@ fun HomeScreen(viewModel: HomeViewModel = viewModel()) {
     }
 }
 
-/** 長期目標と今週の筋トレ・ラン・体重目標を、当日サマリーの直後にまとめて表示する。 */
+/**
+ * 長期目標と今週の筋トレ・ラン・体重目標を、当日サマリーの直後にまとめて表示する。
+ * ランのタブを隠しているときは、ランの目標は出さない（FitLog にランを記録しない使い方のため）。
+ */
 @Composable
-private fun WeeklyGoalSection(summary: WeeklyGoalSummary) {
+private fun WeeklyGoalSection(summary: WeeklyGoalSummary, showRunning: Boolean) {
     val hasStrength = summary.strength != null && summary.strength.plannedCount > 0
-    val hasRunning = summary.runningTargetKm != null
+    val hasRunning = showRunning && summary.runningTargetKm != null
     val hasWeight = summary.weightGoal != null
     if (summary.goalTitle == null && !hasStrength && !hasRunning && !hasWeight) return
 
@@ -124,9 +128,12 @@ private fun WeeklyGoalSection(summary: WeeklyGoalSummary) {
     }
 }
 
-/** 当日サマリーの2項目（FR-06）。1行に並べる */
+/**
+ * 当日サマリーの2項目（FR-06）。1行に並べる。
+ * 食事のタブを隠しているときは、摂取カロリーは出さず体重だけにする（FitLog に食事を記録しない使い方のため）。
+ */
 @Composable
-private fun SummaryGrid(summary: HomeSummary) {
+private fun SummaryGrid(summary: HomeSummary, showMeal: Boolean) {
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         SummaryCard(
             label = "最新体重",
@@ -136,12 +143,14 @@ private fun SummaryGrid(summary: HomeSummary) {
             note = summary.latestWeight?.date ?: "体重タブから記録できます",
             modifier = Modifier.weight(1f),
         )
-        SummaryCard(
-            label = "摂取カロリー",
-            value = "${summary.intakeKcal} kcal",
-            note = "今日の食事",
-            modifier = Modifier.weight(1f),
-        )
+        if (showMeal) {
+            SummaryCard(
+                label = "摂取カロリー",
+                value = "${summary.intakeKcal} kcal",
+                note = "今日の食事",
+                modifier = Modifier.weight(1f),
+            )
+        }
     }
 }
 

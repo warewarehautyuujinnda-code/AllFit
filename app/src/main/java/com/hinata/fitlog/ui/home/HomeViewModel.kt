@@ -25,6 +25,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -59,6 +60,13 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     fun onWeightTrendPeriodChange(period: TrendPeriod) {
         _weightTrendPeriod.value = period
     }
+
+    private val tabVisibilityStore = (app as FitLogApp).tabVisibilityStore
+
+    /** 表示するタブに連動して出し分けるカード（ラン・食事のタブを隠したら、その集計カードも出さない） */
+    val sections: StateFlow<HomeSections> = tabVisibilityStore.visibleTabs
+        .map { HomeSections.of(it) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeSections.of(tabVisibilityStore.visibleTabs.value))
 
     /** 目標体重(kg)。設定の入り口は体重タブにあり、ここでは表示にだけ使う */
     val weightGoal: StateFlow<Double?> = (app as FitLogApp).weightGoalStore.goal

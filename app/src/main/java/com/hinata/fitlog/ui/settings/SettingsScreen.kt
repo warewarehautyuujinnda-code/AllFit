@@ -66,7 +66,9 @@ fun SettingsScreen(viewModel: SettingsViewModel = viewModel()) {
             Text("表示するタブ", style = MaterialTheme.typography.titleMedium)
             Text(
                 "下部ナビゲーションに表示するタブを選べます。使わないタブは非表示にでき、" +
-                    "後からいつでもここで表示に戻せます。ホームと設定は常に表示されます。",
+                    "後からいつでもここで表示に戻せます。ホームと設定は常に表示されます。" +
+                    "ラン・食事を隠すと、ホームの「今週の目標」のラン・「摂取カロリー」も出なくなります" +
+                    "（記録は消えません）。",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
