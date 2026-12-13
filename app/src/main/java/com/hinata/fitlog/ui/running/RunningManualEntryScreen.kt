@@ -24,6 +24,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
@@ -43,10 +44,10 @@ fun RunningManualEntryScreen(
     onBack: () -> Unit,
     onSave: (date: String, distText: String, minText: String, memoText: String) -> Boolean,
 ) {
-    var date by remember { mutableStateOf(DateUtil.today()) }
-    var dist by remember { mutableStateOf("") }
-    var minutes by remember { mutableStateOf("") }
-    var memo by remember { mutableStateOf("") }
+    var date by rememberSaveable { mutableStateOf(DateUtil.today()) }
+    var dist by rememberSaveable { mutableStateOf("") }
+    var minutes by rememberSaveable { mutableStateOf("") }
+    var memo by rememberSaveable { mutableStateOf("") }
 
     val pace = formatPace(dist.trim().toDoubleOrNull(), minutes.trim().toDoubleOrNull())
 

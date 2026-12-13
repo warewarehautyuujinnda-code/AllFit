@@ -6,7 +6,6 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
-import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
 import android.os.IBinder
@@ -15,17 +14,15 @@ import androidx.core.app.NotificationCompat
 import com.hinata.fitlog.FitLogApp
 import com.hinata.fitlog.MainActivity
 import com.hinata.fitlog.R
-import com.hinata.fitlog.data.entity.RunningEntity
-import com.hinata.fitlog.data.entity.RunningPointEntity
-import com.hinata.fitlog.data.entity.RunningSplitEntity
 import com.hinata.fitlog.data.isoNow
+import com.hinata.fitlog.domain.RunSessionAccumulator
 import com.hinata.fitlog.domain.formatAmount
 import com.hinata.fitlog.domain.formatElapsed
-import com.hinata.fitlog.domain.haversineMeters
 import com.hinata.fitlog.ui.common.DateUtil
 import java.util.Locale
 import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
@@ -43,39 +40,23 @@ import kotlinx.coroutines.launch
  * 位置は Google Play Services を使わず、端末標準の [LocationManager] から直接取得する
  * （本アプリは Play Services に依存していないため）。GPSの揺れによる距離のブレを抑えるため、
  * 精度(accuracy)が悪い位置情報は無視する。
+ *
+ * [onStartCommand]・[locationListener]・1秒ごとの [tick] はすべてメインスレッド上で直列に
+ * 実行する（[Dispatchers.Main.immediate]）。可変状態（[session]）を複数スレッドから触らない
+ * 構造にすることで、計測終了時の競合やクラッシュを防ぐ。DB保存だけはリポジトリ側で IO に切り替える。
  */
 class RunTrackingService : Service() {
 
-    private val scope = CoroutineScope(SupervisorJob())
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var tickerJob: Job? = null
     private lateinit var locationManager: LocationManager
 
-    private var runId: String = ""
-    private var startDate: String = ""
+    private var session: RunSessionAccumulator? = null
     private var startElapsedRealtime = 0L
-    private var lastLocation: Location? = null
-    private var distanceMeters = 0.0
-    private var lastRecordedMinute = 0
-    private val splits = mutableListOf<RunningSplitEntity>()
-    private val points = mutableListOf<RunningPointEntity>()
+    private var saving = false
 
     private val locationListener = LocationListener { location ->
-        if (location.accuracy <= MAX_ACCURACY_METERS) {
-            lastLocation?.let { prev ->
-                distanceMeters += haversineMeters(
-                    prev.latitude, prev.longitude, location.latitude, location.longitude,
-                )
-            }
-            lastLocation = location
-            points.add(
-                RunningPointEntity(
-                    runId = runId,
-                    sequence = points.size,
-                    latitude = location.latitude,
-                    longitude = location.longitude,
-                )
-            )
-        }
+        session?.recordLocation(location.latitude, location.longitude, location.accuracy)
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -98,17 +79,15 @@ class RunTrackingService : Service() {
     }
 
     private fun startTracking() {
-        // 既に計測中の場合の二重開始は無視する
-        if (tickerJob != null) return
+        // 既に計測中・保存処理中の二重開始は無視する
+        if (session != null || saving) return
 
-        runId = UUID.randomUUID().toString()
-        startDate = DateUtil.today()
+        val newSession = RunSessionAccumulator(
+            runId = UUID.randomUUID().toString(),
+            startDate = DateUtil.today(),
+        )
+        session = newSession
         startElapsedRealtime = SystemClock.elapsedRealtime()
-        distanceMeters = 0.0
-        lastRecordedMinute = 0
-        lastLocation = null
-        splits.clear()
-        points.clear()
 
         ensureChannel()
         startForeground(NOTIFICATION_ID, buildNotification(elapsedSec = 0, distanceKm = 0.0))
@@ -122,8 +101,12 @@ class RunTrackingService : Service() {
                 locationListener,
             )
         } catch (e: SecurityException) {
-            // 権限が取り消されている等で開始できない場合はここで終了する
-            stopTracking()
+            // 権限が取り消されている等で開始できない場合は保存せず終了する
+            abortTracking()
+            return
+        } catch (e: IllegalArgumentException) {
+            // GPS プロバイダが存在しない端末・環境でもクラッシュさせず終了する
+            abortTracking()
             return
         }
 
@@ -138,32 +121,43 @@ class RunTrackingService : Service() {
     }
 
     private fun tick() {
+        val active = session ?: return
         val elapsedSec = (SystemClock.elapsedRealtime() - startElapsedRealtime) / 1000
-        val minute = (elapsedSec / 60).toInt()
-        if (minute > lastRecordedMinute) {
-            lastRecordedMinute = minute
-            splits.add(
-                RunningSplitEntity(
-                    runId = runId,
-                    minuteIndex = minute,
-                    distanceKm = distanceMeters / 1000.0,
-                )
-            )
-        }
+        val snapshot = active.advanceElapsed(elapsedSec)
 
-        val distanceKm = distanceMeters / 1000.0
         RunTracker.update(
             RunTrackState(
                 status = RunStatus.TRACKING,
-                elapsedSec = elapsedSec,
-                distanceKm = distanceKm,
-                splits = splits.toList(),
+                elapsedSec = snapshot.elapsedSec,
+                distanceKm = snapshot.distanceKm,
+                splits = snapshot.splits,
             )
         )
-        updateNotification(elapsedSec, distanceKm)
+        updateNotification(snapshot.elapsedSec, snapshot.distanceKm)
+    }
+
+    private fun abortTracking() {
+        tickerJob?.cancel()
+        tickerJob = null
+        session = null
+        if (::locationManager.isInitialized) {
+            locationManager.removeUpdates(locationListener)
+        }
+        RunTracker.reset()
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf()
     }
 
     private fun stopTracking() {
+        // 未開始や保存処理中に停止要求が重複しても二重実行しない
+        val active = session ?: run {
+            if (!saving) {
+                RunTracker.reset()
+                stopSelf()
+            }
+            return
+        }
+        session = null
         tickerJob?.cancel()
         tickerJob = null
         if (::locationManager.isInitialized) {
@@ -171,25 +165,24 @@ class RunTrackingService : Service() {
         }
 
         val elapsedSec = (SystemClock.elapsedRealtime() - startElapsedRealtime) / 1000
-        val distanceKm = distanceMeters / 1000.0
+        val result = active.finish(elapsedSec = elapsedSec, createdAt = isoNow())
 
-        // 誤操作等での0件記録を防ぐため、極端に短い計測は保存しない
-        if (elapsedSec >= MIN_SAVE_SECONDS && distanceKm > 0.0) {
-            val run = RunningEntity(
-                id = runId,
-                date = startDate,
-                dist = distanceKm,
-                min = elapsedSec / 60.0,
-                kcal = null,
-                createdAt = isoNow(),
-            )
-            val savedSplits = splits.toList()
-            val savedPoints = points.toList()
+        // 誤操作等での0件記録を防ぐため、極端に短い計測や移動なしの計測は保存しない
+        if (result != null) {
+            saving = true
             scope.launch {
-                (application as FitLogApp).runningRepository.saveTracked(run, savedSplits, savedPoints)
-                RunTracker.reset()
-                stopForeground(STOP_FOREGROUND_REMOVE)
-                stopSelf()
+                try {
+                    (application as FitLogApp).runningRepository.saveTracked(
+                        result.run,
+                        result.splits,
+                        result.points,
+                    )
+                } finally {
+                    saving = false
+                    RunTracker.reset()
+                    stopForeground(STOP_FOREGROUND_REMOVE)
+                    stopSelf()
+                }
             }
         } else {
             RunTracker.reset()
@@ -261,11 +254,5 @@ class RunTrackingService : Service() {
         /** 位置情報の更新間隔・最小移動距離。頻度と電池消費のバランスを取った値 */
         private const val MIN_TIME_MS = 3000L
         private const val MIN_DISTANCE_M = 5f
-
-        /** これより精度(誤差半径)が悪い位置情報は距離計算に使わない */
-        private const val MAX_ACCURACY_METERS = 20f
-
-        /** これより短い計測は誤操作とみなして保存しない */
-        private const val MIN_SAVE_SECONDS = 10
     }
 }

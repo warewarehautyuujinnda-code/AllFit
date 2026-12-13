@@ -31,6 +31,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -52,11 +53,11 @@ fun WeightScreen(viewModel: WeightViewModel = viewModel()) {
     val period by viewModel.period.collectAsState()
     val goal by viewModel.goal.collectAsState()
 
-    var date by remember { mutableStateOf(DateUtil.today()) }
-    var weight by remember { mutableStateOf("") }
+    var date by rememberSaveable { mutableStateOf(DateUtil.today()) }
+    var weight by rememberSaveable { mutableStateOf("") }
     var showGoalDialog by remember { mutableStateOf(false) }
     // 記録が増えても入力欄が押し下げられないよう、一覧は既定で畳んでおく
-    var historyExpanded by remember { mutableStateOf(false) }
+    var historyExpanded by rememberSaveable { mutableStateOf(false) }
 
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
