@@ -9,9 +9,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.hinata.fitlog.domain.BodyPart
 import com.hinata.fitlog.domain.ExerciseRef
 import com.hinata.fitlog.ui.common.DateUtil
 import java.time.LocalDate
@@ -32,6 +34,31 @@ private sealed interface StrengthRoute {
     data class Trend(val ex: String?) : StrengthRoute
 }
 
+/**
+ * タブ切替（Navigation の saveState/restoreState）・画面回転・プロセス再生成をまたいで
+ * 開いていた画面（特にセット入力画面）を維持するための Saver。
+ */
+private val StrengthRouteSaver = listSaver<StrengthRoute, String?>(
+    save = { route ->
+        when (route) {
+            StrengthRoute.Calendar -> listOf("calendar")
+            StrengthRoute.Picker -> listOf("picker")
+            is StrengthRoute.Input -> listOf("input", route.ref.ex, route.ref.part?.id)
+            is StrengthRoute.Trend -> listOf("trend", route.ex)
+        }
+    },
+    restore = { saved ->
+        when (saved.firstOrNull()) {
+            "picker" -> StrengthRoute.Picker
+            "input" -> saved.getOrNull(1)?.let { ex ->
+                StrengthRoute.Input(ExerciseRef(ex, BodyPart.fromId(saved.getOrNull(2))))
+            } ?: StrengthRoute.Calendar
+            "trend" -> StrengthRoute.Trend(saved.getOrNull(1))
+            else -> StrengthRoute.Calendar
+        }
+    },
+)
+
 @Composable
 fun StrengthScreen(viewModel: StrengthViewModel = viewModel()) {
     val items by viewModel.items.collectAsState()
@@ -39,7 +66,9 @@ fun StrengthScreen(viewModel: StrengthViewModel = viewModel()) {
     val pendingExercises by viewModel.pendingExercises.collectAsState()
     val weekTargets by viewModel.weekTargets.collectAsState()
 
-    var route by remember { mutableStateOf<StrengthRoute>(StrengthRoute.Calendar) }
+    var route by rememberSaveable(stateSaver = StrengthRouteSaver) {
+        mutableStateOf<StrengthRoute>(StrengthRoute.Calendar)
+    }
     var selectedDate by rememberSaveable { mutableStateOf(DateUtil.today()) }
 
     // 画面を切り替えても同じ状態を使い回すので、保存直後のメッセージが遷移先で出せる

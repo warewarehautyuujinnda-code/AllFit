@@ -28,6 +28,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -55,12 +57,34 @@ private sealed interface RunningRoute {
     data object Main : RunningRoute
     data object ManualEntry : RunningRoute
     data object List : RunningRoute
-    data class Detail(val item: RunningEntity) : RunningRoute
+    data class Detail(val runId: String) : RunningRoute
 }
+
+/** タブ切替・画面回転・プロセス再生成をまたいで開いていた画面を維持するための Saver */
+private val RunningRouteSaver = listSaver<RunningRoute, String>(
+    save = { route ->
+        when (route) {
+            RunningRoute.Main -> listOf("main")
+            RunningRoute.ManualEntry -> listOf("manual")
+            RunningRoute.List -> listOf("list")
+            is RunningRoute.Detail -> listOf("detail", route.runId)
+        }
+    },
+    restore = { saved ->
+        when (saved.firstOrNull()) {
+            "manual" -> RunningRoute.ManualEntry
+            "list" -> RunningRoute.List
+            "detail" -> saved.getOrNull(1)?.let { RunningRoute.Detail(it) } ?: RunningRoute.Main
+            else -> RunningRoute.Main
+        }
+    },
+)
 
 @Composable
 fun RunningScreen(viewModel: RunningViewModel = viewModel()) {
-    var route by remember { mutableStateOf<RunningRoute>(RunningRoute.Main) }
+    var route by rememberSaveable(stateSaver = RunningRouteSaver) {
+        mutableStateOf<RunningRoute>(RunningRoute.Main)
+    }
     val items by viewModel.items.collectAsState()
 
     BackHandler(enabled = route != RunningRoute.Main) {
@@ -72,7 +96,7 @@ fun RunningScreen(viewModel: RunningViewModel = viewModel()) {
             viewModel = viewModel,
             onOpenList = { route = RunningRoute.List },
             onOpenManualEntry = { route = RunningRoute.ManualEntry },
-            onOpenDetail = { item -> route = RunningRoute.Detail(item) },
+            onOpenDetail = { item -> route = RunningRoute.Detail(item.id) },
         )
 
         RunningRoute.ManualEntry -> RunningManualEntryScreen(
@@ -83,28 +107,30 @@ fun RunningScreen(viewModel: RunningViewModel = viewModel()) {
         RunningRoute.List -> RunningListScreen(
             items = items,
             onBack = { route = RunningRoute.Main },
-            onOpenDetail = { item -> route = RunningRoute.Detail(item) },
+            onOpenDetail = { item -> route = RunningRoute.Detail(item.id) },
             onDelete = { viewModel.delete(it) },
         )
 
         is RunningRoute.Detail -> {
-            // 削除等で一覧から消えても最新の内容で表示できるよう、選択中の記録はidで引き直す
-            val item = items.firstOrNull { it.id == current.item.id } ?: current.item
-            val splits by remember(item.id) { viewModel.splitsFor(item.id) }
-                .collectAsState(initial = emptyList())
-            val points by remember(item.id) { viewModel.pointsFor(item.id) }
-                .collectAsState(initial = emptyList())
-            RunningDetailScreen(
-                item = item,
-                splits = splits,
-                points = points,
-                onBack = { route = RunningRoute.List },
-                onDelete = {
-                    viewModel.delete(item)
-                    route = RunningRoute.List
-                },
-                onSaveMemo = { memo -> viewModel.saveMemo(item, memo) },
-            )
+            // 常に最新の記録を表示するため id で引き直す（DB 読み込み待ちの瞬間は描画しない）
+            val item = items.firstOrNull { it.id == current.runId }
+            if (item != null) {
+                val splits by remember(item.id) { viewModel.splitsFor(item.id) }
+                    .collectAsState(initial = emptyList())
+                val points by remember(item.id) { viewModel.pointsFor(item.id) }
+                    .collectAsState(initial = emptyList())
+                RunningDetailScreen(
+                    item = item,
+                    splits = splits,
+                    points = points,
+                    onBack = { route = RunningRoute.List },
+                    onDelete = {
+                        viewModel.delete(item)
+                        route = RunningRoute.List
+                    },
+                    onSaveMemo = { memo -> viewModel.saveMemo(item, memo) },
+                )
+            }
         }
     }
 }

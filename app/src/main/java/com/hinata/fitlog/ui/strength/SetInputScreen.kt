@@ -33,9 +33,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.SnapshotStateList
+import androidx.compose.runtime.toMutableStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -54,6 +56,24 @@ private class SetInput(weight: String = "", reps: String = "", rpe: String = "")
     var reps by mutableStateOf(reps)
     var rpe by mutableStateOf(rpe)
 }
+
+/**
+ * 入力中のセット一覧を Bundle に安全なフラットな文字列リスト（1セット=3要素）として保存する。
+ * タブ切替・画面回転・プロセス再生成が起きても、入力途中の重量・回数・RPE が消えないようにする。
+ */
+private val SetInputsSaver = listSaver<SnapshotStateList<SetInput>, String>(
+    save = { list -> list.flatMap { listOf(it.weight, it.reps, it.rpe) } },
+    restore = { flat ->
+        val restored = flat.chunked(3).map { chunk ->
+            SetInput(
+                weight = chunk.getOrElse(0) { "" },
+                reps = chunk.getOrElse(1) { "" },
+                rpe = chunk.getOrElse(2) { "" },
+            )
+        }
+        (restored.ifEmpty { listOf(SetInput()) }).toMutableStateList()
+    },
+)
 
 /**
  * 選んだ種目のセットを1行ずつ入れて保存する画面。
@@ -82,8 +102,10 @@ fun SetInputScreen(
     onBack: () -> Unit,
     onSave: (sets: List<SetDraft>, memo: String) -> Unit,
 ) {
-    val sets = remember { mutableStateListOf(SetInput()) }
-    var memo by rememberSaveable { mutableStateOf("") }
+    val sets = rememberSaveable(ref.ex, saver = SetInputsSaver) {
+        mutableStateListOf(SetInput())
+    }
+    var memo by rememberSaveable(ref.ex) { mutableStateOf("") }
 
     Scaffold(
         topBar = {
