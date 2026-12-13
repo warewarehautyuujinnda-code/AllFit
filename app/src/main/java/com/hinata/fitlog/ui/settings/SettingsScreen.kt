@@ -3,6 +3,7 @@ package com.hinata.fitlog.ui.settings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -35,6 +36,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.hinata.fitlog.data.ServerSettings
 import com.hinata.fitlog.data.ServerSyncStatus
 import com.hinata.fitlog.ui.navigation.Destination
+import com.hinata.fitlog.ui.theme.EspressoScreenHeader
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -52,7 +54,9 @@ fun SettingsScreen(viewModel: SettingsViewModel = viewModel()) {
     val sending by viewModel.sending.collectAsState()
     val toggleableTabs = Destination.entries.filter { it.toggleable }
 
-    Scaffold { innerPadding ->
+    Scaffold(
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+    ) { innerPadding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -61,7 +65,7 @@ fun SettingsScreen(viewModel: SettingsViewModel = viewModel()) {
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text("設定", style = MaterialTheme.typography.titleLarge)
+            EspressoScreenHeader(title = "設定")
 
             Text("表示するタブ", style = MaterialTheme.typography.titleMedium)
             Text(

@@ -5,14 +5,17 @@ import android.content.Context
 import android.content.ContextWrapper
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -50,6 +53,7 @@ import com.hinata.fitlog.ui.navigation.Destination
 import com.hinata.fitlog.ui.running.RunningScreen
 import com.hinata.fitlog.ui.settings.SettingsScreen
 import com.hinata.fitlog.ui.strength.StrengthScreen
+import com.hinata.fitlog.ui.theme.EspressoColors
 import com.hinata.fitlog.ui.weight.WeightScreen
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -83,34 +87,48 @@ fun FitLogAppRoot() {
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         Scaffold(
+            containerColor = EspressoColors.Background,
             bottomBar = {
                 val navBackStackEntry by navController.currentBackStackEntryAsState()
                 val currentDestination = navBackStackEntry?.destination
 
-                NavigationBar {
-                    // 非表示に設定されたタブは下部ナビゲーションから外す。ホーム・設定は常に残す
-                    val shownDestinations = Destination.entries.filter {
-                        !it.toggleable || it in visibleTabs
-                    }
-                    shownDestinations.forEach { dest ->
-                        val selected = currentDestination?.hierarchy?.any {
-                            it.route == dest.route
-                        } == true
-                        NavigationBarItem(
-                            selected = selected,
-                            onClick = {
-                                navController.navigate(dest.route) {
-                                    // バックスタックが積み上がらないようホームまで戻す
-                                    popUpTo(Destination.HOME.route) {
-                                        saveState = true
+                Column {
+                    HorizontalDivider(color = EspressoColors.Border, thickness = 1.dp)
+                    NavigationBar(
+                        containerColor = EspressoColors.NavBarBackground,
+                        tonalElevation = 0.dp,
+                    ) {
+                        // 非表示に設定されたタブは下部ナビゲーションから外す。ホーム・設定は常に残す
+                        val shownDestinations = Destination.entries.filter {
+                            !it.toggleable || it in visibleTabs
+                        }
+                        shownDestinations.forEach { dest ->
+                            val selected = currentDestination?.hierarchy?.any {
+                                it.route == dest.route
+                            } == true
+                            NavigationBarItem(
+                                selected = selected,
+                                onClick = {
+                                    navController.navigate(dest.route) {
+                                        // バックスタックが積み上がらないようホームまで戻す
+                                        popUpTo(Destination.HOME.route) {
+                                            saveState = true
+                                        }
+                                        launchSingleTop = true
+                                        restoreState = true
                                     }
-                                    launchSingleTop = true
-                                    restoreState = true
-                                }
-                            },
-                            icon = { Icon(dest.icon, contentDescription = dest.label) },
-                            label = { Text(dest.label) },
-                        )
+                                },
+                                icon = { Icon(dest.icon, contentDescription = dest.label) },
+                                label = { Text(dest.label) },
+                                colors = NavigationBarItemDefaults.colors(
+                                    selectedIconColor = EspressoColors.SandGold,
+                                    selectedTextColor = EspressoColors.SandGold,
+                                    indicatorColor = EspressoColors.SandGoldSoft,
+                                    unselectedIconColor = EspressoColors.StoneMutedText,
+                                    unselectedTextColor = EspressoColors.StoneMutedText,
+                                ),
+                            )
+                        }
                     }
                 }
             },

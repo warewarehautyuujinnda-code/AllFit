@@ -1,5 +1,6 @@
 package com.hinata.fitlog.ui.strength
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -7,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -16,15 +18,16 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ShowChart
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -45,7 +48,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hinata.fitlog.data.entity.StrengthRecordWithSets
@@ -55,6 +62,9 @@ import com.hinata.fitlog.domain.dayStrengthOf
 import com.hinata.fitlog.domain.formatAmount
 import com.hinata.fitlog.domain.formatGrouped
 import com.hinata.fitlog.domain.partBadgesByDate
+import com.hinata.fitlog.ui.theme.EspressoCard
+import com.hinata.fitlog.ui.theme.EspressoColors
+import com.hinata.fitlog.ui.theme.EspressoScreenHeader
 import java.time.LocalDate
 import java.time.YearMonth
 
@@ -81,6 +91,7 @@ fun StrengthCalendarScreen(
     val day = remember(records, selectedDate) { dayStrengthOf(records, selectedDate.toString()) }
 
     Scaffold(
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         snackbarHost = { SnackbarHost(snackbarHostState) },
     ) { innerPadding ->
         LazyColumn(
@@ -89,6 +100,14 @@ fun StrengthCalendarScreen(
                 .padding(innerPadding)
                 .padding(horizontal = 16.dp),
         ) {
+            item {
+                EspressoScreenHeader(
+                    title = "筋トレ",
+                    subtitle = "${visibleMonth.year}年${visibleMonth.monthValue}月",
+                    modifier = Modifier.padding(top = 10.dp),
+                )
+            }
+
             item {
                 MonthCalendar(
                     yearMonth = visibleMonth,
@@ -99,13 +118,12 @@ fun StrengthCalendarScreen(
                     onNextMonth = { visibleMonth = visibleMonth.plusMonths(1) },
                     onSelectDate = onSelectDate,
                     onToday = { onSelectDate(today) },
-                    modifier = Modifier.padding(top = 12.dp),
+                    modifier = Modifier.padding(top = 6.dp),
                 )
             }
 
             // 追加ボタンは浮かせず見出しの下に置く。カレンダーが画面の大半を占めるため
             // 記録カードは常に最下部に来てしまい、FAB にすると最右列の値が隠れて読めない。
-            // 「種目別推移」と2つ並べると日付と同じ行には収まらないので、ボタンは次の行に分ける
             item {
                 Column(
                     modifier = Modifier
@@ -116,21 +134,39 @@ fun StrengthCalendarScreen(
                         "${selectedDate.year}年${selectedDate.monthValue}月" +
                             "${selectedDate.dayOfMonth}日(${japaneseWeekday(selectedDate)})",
                         style = MaterialTheme.typography.titleMedium,
+                        color = EspressoColors.CreamText,
                     )
                     Text(
-                        "総ボリューム ${formatGrouped(day.totalVolume)} kg",
+                        text = buildAnnotatedString {
+                            withStyle(SpanStyle(color = EspressoColors.StoneMutedText)) {
+                                append("総ボリューム ")
+                            }
+                            withStyle(
+                                SpanStyle(
+                                    color = EspressoColors.SandGold,
+                                    fontWeight = FontWeight.Bold,
+                                ),
+                            ) {
+                                append("${formatGrouped(day.totalVolume)} kg")
+                            }
+                        },
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = 2.dp),
                     )
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(top = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            .padding(top = 10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         OutlinedButton(
                             onClick = { onShowTrend(null) },
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, EspressoColors.Border),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = EspressoColors.Surface,
+                                contentColor = EspressoColors.CreamText,
+                            ),
                             modifier = Modifier.weight(1f),
                         ) {
                             Icon(
@@ -140,13 +176,25 @@ fun StrengthCalendarScreen(
                             )
                             Text("種目別推移", modifier = Modifier.padding(start = 4.dp))
                         }
-                        FilledTonalButton(onClick = onAdd, modifier = Modifier.weight(1f)) {
+                        Button(
+                            onClick = onAdd,
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = EspressoColors.SandGold,
+                                contentColor = EspressoColors.OnSandGold,
+                            ),
+                            modifier = Modifier.weight(1f),
+                        ) {
                             Icon(
                                 Icons.Filled.Add,
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp),
                             )
-                            Text("記録する", modifier = Modifier.padding(start = 4.dp))
+                            Text(
+                                "記録する",
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(start = 4.dp),
+                            )
                         }
                     }
                 }
@@ -154,11 +202,21 @@ fun StrengthCalendarScreen(
 
             if (day.exercises.isEmpty()) {
                 item {
-                    Text(
-                        "記録がありません",
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.padding(top = 16.dp),
-                    )
+                    EspressoCard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 14.dp),
+                    ) {
+                        Text(
+                            "記録がありません",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = EspressoColors.StoneMutedText,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 22.dp),
+                        )
+                    }
                 }
             } else {
                 items(day.exercises, key = { it.ex }) { stats ->
@@ -198,14 +256,14 @@ private fun ExerciseStatsCard(
 ) {
     var showConfirm by remember { mutableStateOf(false) }
     val haptics = LocalHapticFeedback.current
+    val cardShape = RoundedCornerShape(18.dp)
 
     // カード全体をタップで個々の記録の詳細を、長押しでその種目の推移を開く。
-    // 右端の削除ボタンは自身の領域でタップを消費するため、これらとは競合しない。
-    // Card(onClick) は長押しを受けられないので、角丸で切り抜いてから combinedClickable を付ける
-    Card(
+    EspressoCard(
+        shape = cardShape,
         modifier = modifier
             .fillMaxWidth()
-            .clip(CardDefaults.shape)
+            .clip(cardShape)
             .combinedClickable(
                 onClick = onClick,
                 onLongClick = {
@@ -214,17 +272,18 @@ private fun ExerciseStatsCard(
                 },
             ),
     ) {
-        Column(modifier = Modifier.padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 12.dp)) {
+        Column(modifier = Modifier.padding(start = 14.dp, end = 4.dp, top = 8.dp, bottom = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     modifier = Modifier
-                        .size(10.dp)
+                        .size(9.dp)
                         .clip(CircleShape)
-                        .background(bodyPartColor(stats.part))
+                        .background(bodyPartColor(stats.part)),
                 )
                 Text(
                     stats.ex,
                     style = MaterialTheme.typography.titleSmall,
+                    color = EspressoColors.CreamText,
                     modifier = Modifier
                         .weight(1f)
                         .padding(start = 8.dp),
@@ -237,6 +296,11 @@ private fun ExerciseStatsCard(
                     )
                 }
             }
+
+            HorizontalDivider(
+                color = EspressoColors.Hairline,
+                modifier = Modifier.padding(end = 10.dp, bottom = 8.dp),
+            )
 
             Row(
                 modifier = Modifier
@@ -270,7 +334,7 @@ private fun ExerciseStatsCard(
             title = { Text("記録を削除しますか？") },
             text = {
                 Text(
-                    "$dateLabel　${stats.ex}（${stats.recordIds.size}件）\n\n削除すると元に戻せません。"
+                    "$dateLabel　${stats.ex}（${stats.recordIds.size}件）\n\n削除すると元に戻せません。",
                 )
             },
             confirmButton = {
@@ -296,13 +360,15 @@ private fun Metric(label: String, value: String, modifier: Modifier = Modifier) 
             label,
             fontSize = 9.sp,
             lineHeight = 11.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = EspressoColors.StoneMutedText,
             textAlign = TextAlign.Center,
         )
         Text(
             value,
             fontSize = 12.sp,
             lineHeight = 15.sp,
+            fontWeight = FontWeight.Bold,
+            color = EspressoColors.CreamText,
             maxLines = 1,
             textAlign = TextAlign.Center,
             modifier = Modifier.padding(top = 2.dp),
@@ -312,7 +378,10 @@ private fun Metric(label: String, value: String, modifier: Modifier = Modifier) 
 
 @Composable
 private fun MetricDivider() {
-    VerticalDivider(modifier = Modifier.height(32.dp))
+    VerticalDivider(
+        modifier = Modifier.height(32.dp),
+        color = EspressoColors.Hairline,
+    )
 }
 
 /**

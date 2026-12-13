@@ -5,6 +5,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -36,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.hinata.fitlog.BuildConfig
 import com.hinata.fitlog.data.RecordCounts
+import com.hinata.fitlog.ui.theme.EspressoScreenHeader
 
 /**
  * データ画面。書き出し（FR-11）・読み込み（FR-12）・全削除（FR-13）・統計（FR-14）。
@@ -63,6 +65,7 @@ fun DataScreen(viewModel: DataViewModel = viewModel()) {
     }
 
     Scaffold(
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         snackbarHost = { SnackbarHost(snackbarHostState) },
     ) { innerPadding ->
         Column(
@@ -73,7 +76,7 @@ fun DataScreen(viewModel: DataViewModel = viewModel()) {
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text("データ", style = MaterialTheme.typography.titleLarge)
+            EspressoScreenHeader(title = "データ")
 
             StatsCard(counts)
 
