@@ -2,6 +2,7 @@ package com.hinata.fitlog.ui.meal
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
@@ -37,6 +38,7 @@ import com.hinata.fitlog.domain.formatAmount
 import com.hinata.fitlog.ui.common.DatePickerField
 import com.hinata.fitlog.ui.common.DateUtil
 import com.hinata.fitlog.ui.common.RecordCard
+import com.hinata.fitlog.ui.theme.EspressoScreenHeader
 import kotlinx.coroutines.launch
 
 /**
@@ -58,6 +60,7 @@ fun MealScreen(viewModel: MealViewModel = viewModel()) {
     val scope = rememberCoroutineScope()
 
     Scaffold(
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         snackbarHost = { SnackbarHost(snackbarHostState) },
     ) { innerPadding ->
         // 入力欄が6つあり、ソフトキーボード表示時は画面に収まらないため画面全体をスクロール可能にする。
@@ -70,7 +73,10 @@ fun MealScreen(viewModel: MealViewModel = viewModel()) {
                 .padding(16.dp),
         ) {
             item {
-                Text("食事の記録", style = MaterialTheme.typography.titleLarge)
+                EspressoScreenHeader(
+                    title = "食事の記録",
+                    subtitle = DateUtil.today(),
+                )
             }
 
             item {

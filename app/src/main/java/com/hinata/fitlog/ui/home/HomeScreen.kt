@@ -2,26 +2,34 @@ package com.hinata.fitlog.ui.home
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.hinata.fitlog.domain.HomeSummary
 import com.hinata.fitlog.domain.WeeklyGoalSummary
 import com.hinata.fitlog.domain.formatAmount
 import com.hinata.fitlog.domain.weightGoalDifferenceLabel
 import com.hinata.fitlog.ui.common.DateUtil
+import com.hinata.fitlog.ui.theme.EspressoCard
+import com.hinata.fitlog.ui.theme.EspressoColors
+import com.hinata.fitlog.ui.theme.EspressoProgressBar
+import com.hinata.fitlog.ui.theme.EspressoScreenHeader
 
 /**
  * ホーム画面。今日のおすすめ（ラズパイの判定）・当日サマリー（FR-06）・体重推移グラフ（FR-07）。
@@ -36,11 +44,17 @@ fun HomeScreen(viewModel: HomeViewModel = viewModel()) {
     val recommendation by viewModel.todayRecommendation.collectAsState()
 
     LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        item {
+            EspressoScreenHeader(
+                title = "ホーム",
+                subtitle = DateUtil.today(),
+            )
+        }
+
         // トレーニングの前に開いてすぐ分かるよう、いちばん上に出す
         item {
             TodayRecommendationSection(
@@ -50,28 +64,11 @@ fun HomeScreen(viewModel: HomeViewModel = viewModel()) {
         }
 
         item {
-            HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
-        }
-
-        item {
-            Text("今日のサマリー", style = MaterialTheme.typography.titleLarge)
-            Text(
-                DateUtil.today(),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-
-        item {
             SummaryGrid(summary)
         }
 
         item {
             WeeklyGoalSection(weeklyGoal)
-        }
-
-        item {
-            HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
         }
 
         item {
@@ -94,30 +91,51 @@ private fun WeeklyGoalSection(summary: WeeklyGoalSummary) {
     if (summary.goalTitle == null && !hasStrength && !hasRunning && !hasWeight) return
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("今週の目標", style = MaterialTheme.typography.titleLarge)
+        Text(
+            "今週の目標",
+            style = MaterialTheme.typography.titleMedium,
+            color = EspressoColors.CreamText,
+        )
         summary.goalTitle?.let { title ->
             Text(
                 summary.goalTargetDate?.let { "$title（${it}まで）" } ?: title,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodySmall,
+                color = EspressoColors.StoneMutedText,
             )
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (hasStrength) {
                 val progress = summary.strength!!
-                SummaryCard("筋トレ", "${progress.doneCount}/${progress.plannedCount} 種目", "今週実施", Modifier.weight(1f))
+                val ratio = progress.doneCount.toFloat() / progress.plannedCount.toFloat()
+                GoalMiniCard(
+                    label = "筋トレ",
+                    value = "${progress.doneCount}/${progress.plannedCount}",
+                    note = "今週実施",
+                    progress = ratio,
+                    modifier = Modifier.weight(1f),
+                )
             }
             if (hasRunning) {
-                SummaryCard("ラン", "${formatAmount(summary.runningActualKm ?: 0.0)} km", "目標 ${formatAmount(summary.runningTargetKm!!)} km", Modifier.weight(1f))
+                val actual = summary.runningActualKm ?: 0.0
+                val target = summary.runningTargetKm!!
+                val ratio = if (target > 0.0) (actual / target).toFloat() else 0f
+                GoalMiniCard(
+                    label = "ラン",
+                    value = "${formatAmount(actual)} km",
+                    note = "目標 ${formatAmount(target)} km",
+                    progress = ratio,
+                    modifier = Modifier.weight(1f),
+                )
             }
             if (hasWeight) {
                 val goal = summary.weightGoal!!
-                SummaryCard(
-                    "体重",
-                    summary.weightCurrent?.let { "${formatAmount(it)} kg" } ?: "未記録",
-                    weightGoalDifferenceLabel(summary.weightCurrent, goal)
+                GoalMiniCard(
+                    label = "体重",
+                    value = summary.weightCurrent?.let { "${formatAmount(it)} kg" } ?: "未記録",
+                    note = weightGoalDifferenceLabel(summary.weightCurrent, goal)
                         ?: "目標 ${formatAmount(goal)} kg",
-                    Modifier.weight(1f),
+                    progress = null,
+                    modifier = Modifier.weight(1f),
                 )
             }
         }
@@ -127,18 +145,20 @@ private fun WeeklyGoalSection(summary: WeeklyGoalSummary) {
 /** 当日サマリーの2項目（FR-06）。1行に並べる */
 @Composable
 private fun SummaryGrid(summary: HomeSummary) {
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         SummaryCard(
             label = "最新体重",
             // 記録が1件もない場合は 0 ではなく未記録と分かる表示にする
-            value = summary.latestWeight?.let { "${formatAmount(it.weight)} kg" } ?: "未記録",
+            value = summary.latestWeight?.let { formatAmount(it.weight) } ?: "未記録",
+            unit = if (summary.latestWeight != null) "kg" else null,
             // いつ時点の体重かが分からないと判断できないため日付を添える
             note = summary.latestWeight?.date ?: "体重タブから記録できます",
             modifier = Modifier.weight(1f),
         )
         SummaryCard(
             label = "摂取カロリー",
-            value = "${summary.intakeKcal} kcal",
+            value = summary.intakeKcal.toString(),
+            unit = "kcal",
             note = "今日の食事",
             modifier = Modifier.weight(1f),
         )
@@ -149,27 +169,90 @@ private fun SummaryGrid(summary: HomeSummary) {
 private fun SummaryCard(
     label: String,
     value: String,
+    unit: String?,
     note: String,
     modifier: Modifier = Modifier,
 ) {
-    Card(
-        modifier = modifier,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant,
-        ),
-    ) {
-        Column(modifier = Modifier.padding(12.dp)) {
-            Text(label, style = MaterialTheme.typography.labelMedium)
+    EspressoCard(modifier = modifier) {
+        Column(modifier = Modifier.padding(14.dp)) {
             Text(
-                value,
-                style = MaterialTheme.typography.titleLarge,
-                modifier = Modifier.padding(top = 2.dp),
+                label,
+                style = MaterialTheme.typography.labelMedium,
+                color = EspressoColors.StoneMutedText,
+            )
+            Text(
+                text = buildAnnotatedString {
+                    withStyle(
+                        SpanStyle(
+                            fontSize = 25.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = EspressoColors.CreamText,
+                        ),
+                    ) {
+                        append(value)
+                    }
+                    if (!unit.isNullOrBlank()) {
+                        withStyle(
+                            SpanStyle(
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = EspressoColors.StoneMutedText,
+                            ),
+                        ) {
+                            append(" $unit")
+                        }
+                    }
+                },
+                modifier = Modifier.padding(top = 4.dp),
             )
             Text(
                 note,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = EspressoColors.StoneMutedText,
+                modifier = Modifier.padding(top = 2.dp),
             )
+        }
+    }
+}
+
+@Composable
+private fun GoalMiniCard(
+    label: String,
+    value: String,
+    note: String,
+    progress: Float?,
+    modifier: Modifier = Modifier,
+) {
+    EspressoCard(
+        modifier = modifier,
+        shape = RoundedCornerShape(16.dp),
+    ) {
+        Column(modifier = Modifier.padding(12.dp)) {
+            Text(
+                label,
+                style = MaterialTheme.typography.labelMedium,
+                color = EspressoColors.StoneMutedText,
+            )
+            Text(
+                value,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.ExtraBold,
+                color = EspressoColors.CreamText,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+            Text(
+                note,
+                style = MaterialTheme.typography.labelSmall,
+                color = EspressoColors.StoneMutedText,
+                modifier = Modifier.padding(top = 2.dp),
+            )
+            if (progress != null) {
+                EspressoProgressBar(
+                    progress = progress,
+                    modifier = Modifier.padding(top = 8.dp),
+                    height = 4.dp,
+                )
+            }
         }
     }
 }

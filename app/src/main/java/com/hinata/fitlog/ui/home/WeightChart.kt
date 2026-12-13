@@ -3,8 +3,8 @@ package com.hinata.fitlog.ui.home
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -20,8 +20,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -32,9 +30,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.drawText
@@ -49,6 +50,8 @@ import com.hinata.fitlog.domain.formatAmount
 import com.hinata.fitlog.domain.formatShortDate
 import com.hinata.fitlog.domain.formatTrend
 import com.hinata.fitlog.domain.weightAxisOf
+import com.hinata.fitlog.ui.theme.EspressoCard
+import com.hinata.fitlog.ui.theme.EspressoColors
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 import kotlin.math.roundToInt
@@ -56,15 +59,7 @@ import kotlin.math.roundToInt
 /**
  * 体重推移（FR-07）。カード内の左に数値サマリー、右に折れ線グラフを並べる。
  *
- * ライブラリを足さず Canvas で描いている。表示するのは1系列の折れ線だけで、
- * 目盛りも整数kgの罫線とその数値を添えれば足りるため。
- *
  * 記録が0件・1件でも落ちないように、描画は2件以上のときだけ行う。
- *
- * @param goal 目標体重(kg)。未設定なら null
- * @param period 選択中の表示期間
- * @param onPeriodChange 期間セグメントが選ばれたときに呼ばれる
- * @param onGoalClick 目標体重の設定を開く。設定の入り口を持たない画面では null
  */
 @Composable
 fun WeightChart(
@@ -77,18 +72,22 @@ fun WeightChart(
 ) {
     val points = trend.points
 
-    Card(modifier = modifier.fillMaxWidth()) {
+    EspressoCard(modifier = modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp)) {
-            Text("体重の推移", style = MaterialTheme.typography.titleMedium)
+            Text(
+                "体重の推移",
+                style = MaterialTheme.typography.titleMedium,
+                color = EspressoColors.CreamText,
+            )
 
             PeriodSelector(
                 selected = period,
                 onSelect = onPeriodChange,
-                modifier = Modifier.padding(top = 8.dp),
+                modifier = Modifier.padding(top = 10.dp),
             )
 
             Row(
-                modifier = Modifier.padding(top = 8.dp),
+                modifier = Modifier.padding(top = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Column(
@@ -130,10 +129,6 @@ fun WeightChart(
 
 /**
  * 表示期間の切り替え（1ヶ月/3ヶ月/半年/1年/全期間）。選択中の1つだけがオンになる。
- *
- * 均等幅のセグメントを1つの帯に並べ、選択中の背景（ピル）が滑らかに移動するUI。
- * 太字＋背景の移動という2つの手がかりで選択状態を伝えるため、以前のようなチェック
- * マークは不要になる。
  */
 @Composable
 private fun PeriodSelector(
@@ -143,15 +138,15 @@ private fun PeriodSelector(
 ) {
     val periods = TrendPeriod.entries
     val selectedIndex = periods.indexOf(selected)
+    val shape = RoundedCornerShape(percent = 50)
 
-    // Column の中では高さが無限大の制約になり fillMaxHeight が効かないため、
-    // 帯の高さは固定値にしてスライドするピルの土台にする
     BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
-            .height(40.dp)
-            .clip(RoundedCornerShape(percent = 50))
-            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .height(38.dp)
+            .clip(shape)
+            .background(EspressoColors.NestedSurface)
+            .border(1.dp, EspressoColors.Border, shape)
             .padding(3.dp),
     ) {
         val segmentWidth = maxWidth / periods.size
@@ -165,8 +160,8 @@ private fun PeriodSelector(
                 .offset(x = indicatorOffset)
                 .width(segmentWidth)
                 .fillMaxHeight()
-                .clip(RoundedCornerShape(percent = 50))
-                .background(MaterialTheme.colorScheme.surface),
+                .clip(shape)
+                .background(EspressoColors.SandGold),
         )
 
         Row(modifier = Modifier.fillMaxWidth()) {
@@ -182,11 +177,11 @@ private fun PeriodSelector(
                     Text(
                         period.label,
                         style = MaterialTheme.typography.labelMedium,
-                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
                         color = if (isSelected) {
-                            MaterialTheme.colorScheme.onSurface
+                            EspressoColors.OnSandGold
                         } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
+                            EspressoColors.StoneMutedText
                         },
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -197,10 +192,10 @@ private fun PeriodSelector(
     }
 }
 
-/** 減量を目指す前提なので、減少を primary・増加を error で色分けする */
+/** 減量を目指す前提なので、減少をセージオリーブ・増加をミュートコーラルで色分けする */
 @Composable
 private fun deltaColor(delta: Double): Color =
-    if (delta > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+    if (delta > 0) EspressoColors.MutedCoral else EspressoColors.SageOliveSoftText
 
 @Composable
 private fun SummaryBlock(
@@ -219,7 +214,7 @@ private fun SummaryBlock(
             Text(
                 label,
                 style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = EspressoColors.StoneMutedText,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -228,7 +223,7 @@ private fun SummaryBlock(
                 Icon(
                     Icons.Filled.Edit,
                     contentDescription = "目標体重を設定",
-                    tint = MaterialTheme.colorScheme.primary,
+                    tint = EspressoColors.SandGold,
                     modifier = Modifier
                         .padding(start = 4.dp)
                         .size(14.dp),
@@ -238,37 +233,17 @@ private fun SummaryBlock(
         Text(
             value,
             style = MaterialTheme.typography.titleMedium,
-            color = valueColor ?: MaterialTheme.colorScheme.onSurface,
+            color = valueColor ?: EspressoColors.CreamText,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
     }
 }
 
-/**
- * グラフの系列色（折れ線・点・目標線）と縦軸の数値の色。
- *
- * この画面は端末の壁紙連動カラー（Material You / `ui.theme.FitLogTheme` の dynamicColor）を
- * 使っているため、[MaterialTheme.colorScheme] をそのまま使うと壁紙によっては彩度の低い
- * グレーに近い色になり、折れ線がほとんど見えなくなってしまう。データを運ぶ色は
- * 壁紙に関係なく読み取れる必要があるため、ここだけはテーマ本来のブランドカラー
- * （`ui.theme.LightColors`/`DarkColors` と同じ色相）を固定で使い、ライト/ダークの
- * 切り替えにだけ追従する。
- *
- * 横罫線だけは [WeightLineChart] でカードの文字色を薄く重ねて作る。固定のグレーだと
- * カード背景（壁紙連動の `surfaceContainerHighest`）とほぼ同じ明るさになり、線が消えるため。
- */
-private val ChartLineColorLight = Color(0xFF2E7D32)
-private val ChartLineColorDark = Color(0xFF81C784)
-private val ChartGoalColorLight = Color(0xFFF9A825)
-private val ChartGoalColorDark = Color(0xFFFFD54F)
-private val ChartAxisTextColorLight = Color(0xFF6B6B6B)
-private val ChartAxisTextColorDark = Color(0xFFB0B0B0)
-
 /** 折れ線部分の高さ（横軸の日付は含まない） */
 private val ChartHeight = 140.dp
 
-/** 一番上・一番下の罫線と枠の間の余白。端の点と、罫線の高さに中心を合わせた数値が切れない幅 */
+/** 一番上・一番下の罫線と枠の間の余白 */
 private val ChartPadY = 10.dp
 
 /** 縦軸の数値と、罫線の左端との間隔 */
@@ -277,27 +252,17 @@ private val AxisLabelGap = 6.dp
 /** 2件以上のときだけ呼ばれる折れ線グラフ本体 */
 @Composable
 private fun WeightLineChart(points: List<WeightEntity>, goal: Double?) {
-    val dark = isSystemInDarkTheme()
-    val lineColor = if (dark) ChartLineColorDark else ChartLineColorLight
-    val goalColor = if (dark) ChartGoalColorDark else ChartGoalColorLight
-    val axisTextColor = if (dark) ChartAxisTextColorDark else ChartAxisTextColorLight
-    // 点の縁取りはカードの背景色そのものにする。以前は surface（ほぼ白）を使っていたため、
-    // カード背景（surfaceContainerHighest）の上で白い縁が浮いて見えていた
-    val cardColor = CardDefaults.cardColors().containerColor
-    // 罫線はカードの文字色を薄く重ねて作る。固定のグレーだと壁紙連動のカード背景と
-    // 明るさが近くなり、線が見えなくなることがある
-    val gridColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.18f)
+    val lineColor = EspressoColors.ChartLine
+    val goalColor = EspressoColors.ChartGoalLine
+    val axisTextColor = EspressoColors.ChartAxisText
+    val gridColor = EspressoColors.ChartGridLine
+    val cardColor = EspressoColors.Surface
 
     // 目標線が枠の外に出ると見えないので、縦軸の範囲に目標体重も含める
     val values = points.map { it.weight } + listOfNotNull(goal)
     val axis = weightAxisOf(values.min(), values.max())
-    // 通常は罫線が2本以上あり上下端は必ず異なるが、極端な値の安全弁で上下端が
-    // 一致したときだけ 0 除算にならないよう、高さの真ん中に描く
     val axisRange = axis.max - axis.min
 
-    // 縦軸の数値は折れ線に重ねず、グラフの左に専用の列を取って罫線の高さに並べる。
-    // 背景を敷かなくても線と重ならないので、カードの背景にそのままなじむ。
-    // 列の幅はいちばん長い数値に合わせる
     val textMeasurer = rememberTextMeasurer()
     val labelStyle = MaterialTheme.typography.labelSmall.copy(color = axisTextColor)
     val labelLayouts = remember(axis, labelStyle) {
@@ -307,12 +272,8 @@ private fun WeightLineChart(points: List<WeightEntity>, goal: Double?) {
         (labelLayouts.maxOfOrNull { it.second.size.width } ?: 0).toDp()
     } + AxisLabelGap
 
-    // 横軸に出す日付は、期間が長いほど間引き・粒度を粗くして詰まらないようにする
     val axisTicks = axisTickIndices(points.size)
 
-    // 期間全体を一目で見比べられることを優先し、点数が多くても横スクロールはしない。
-    // カード幅にそのまま収め、点同士の間隔は件数に応じて詰まる（点マーカーは
-    // points.size > 20 で非表示にして潰れを防ぐ。下の dotRadius 分岐を参照）
     Column(modifier = Modifier.fillMaxWidth()) {
         Canvas(
             modifier = Modifier
@@ -321,30 +282,27 @@ private fun WeightLineChart(points: List<WeightEntity>, goal: Double?) {
         ) {
             val plotLeft = gutterWidth.toPx()
             val padY = ChartPadY.toPx()
-            // 端の点が数値の列や枠で切れないよう左右にも少し余白を取る
             val padX = 6f
             val usableH = size.height - padY * 2
             val usableW = size.width - plotLeft - padX * 2
 
             fun yOf(weight: Double): Float {
                 val ratio = if (axisRange > 0) ((weight - axis.min) / axisRange).toFloat() else 0.5f
-                // Canvas は上が y=0 なので、値が大きいほど上に来るよう反転する
                 return padY + usableH * (1f - ratio)
             }
 
-            // ここに来るのは2件以上のときだけなので、点の間隔は必ず求められる
             fun offsetAt(index: Int): Offset = Offset(
                 plotLeft + padX + usableW * index / (points.size - 1),
                 yOf(points[index].weight),
             )
 
-            // 横罫線（整数kg）。数値の列には伸ばさない
+            // 横罫線（整数kg）
             axis.lines.forEach { v ->
                 val y = yOf(v)
                 drawLine(gridColor, Offset(plotLeft, y), Offset(size.width, y), strokeWidth = 1f)
             }
 
-            // 縦軸の数値。罫線の高さに中心を合わせ、列の右端（罫線の左端側）にそろえる
+            // 縦軸の数値
             labelLayouts.forEach { (v, layout) ->
                 drawText(
                     layout,
@@ -360,12 +318,12 @@ private fun WeightLineChart(points: List<WeightEntity>, goal: Double?) {
                     goalColor,
                     Offset(plotLeft, yOf(it)),
                     Offset(size.width, yOf(it)),
-                    strokeWidth = 2f,
+                    strokeWidth = 1.8f,
                     pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 8f)),
                 )
             }
 
-            val path = Path().apply {
+            val linePath = Path().apply {
                 val start = offsetAt(0)
                 moveTo(start.x, start.y)
                 for (i in 1 until points.size) {
@@ -373,13 +331,40 @@ private fun WeightLineChart(points: List<WeightEntity>, goal: Double?) {
                     lineTo(o.x, o.y)
                 }
             }
-            drawPath(path, color = lineColor, style = Stroke(width = 3f))
 
-            // 各記録の位置に点を打つ。件数が多いと潰れて見づらいので、
-            // ある程度を超えたら線だけにする。点は線と重なっても分かるよう、
-            // カード背景色で縁取りしてから塗る
+            // 折れ線の下に淡いサンドゴールドのフェードを敷く
+            val fillPath = Path().apply {
+                addPath(linePath)
+                val last = offsetAt(points.lastIndex)
+                val first = offsetAt(0)
+                lineTo(last.x, size.height - padY)
+                lineTo(first.x, size.height - padY)
+                close()
+            }
+            drawPath(
+                path = fillPath,
+                brush = Brush.verticalGradient(
+                    colors = listOf(
+                        lineColor.copy(alpha = 0.22f),
+                        Color.Transparent,
+                    ),
+                    startY = padY,
+                    endY = size.height - padY,
+                ),
+            )
+
+            drawPath(
+                path = linePath,
+                color = lineColor,
+                style = Stroke(
+                    width = 3.2f,
+                    cap = StrokeCap.Round,
+                    join = StrokeJoin.Round,
+                ),
+            )
+
             if (points.size <= 20) {
-                val dotRadius = if (points.size > 10) 2.5f else 4.5f
+                val dotRadius = if (points.size > 10) 2.5f else 4.2f
                 for (i in points.indices) {
                     val center = offsetAt(i)
                     drawCircle(cardColor, radius = dotRadius + 2f, center = center)
@@ -388,7 +373,6 @@ private fun WeightLineChart(points: List<WeightEntity>, goal: Double?) {
             }
         }
 
-        // 横軸の日付。数値の列を除いた、折れ線と同じ幅の中で均等割りにする
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -400,10 +384,6 @@ private fun WeightLineChart(points: List<WeightEntity>, goal: Double?) {
     }
 }
 
-/**
- * 横軸に出す日付ラベルの位置（[points] のインデックス）。
- * 多くても5個程度に間引きつつ、両端（最初と最後の記録）は必ず含める。
- */
 private fun axisTickIndices(size: Int): List<Int> {
     if (size <= 1) return listOf(0).filter { it < size }
     val count = minOf(5, size)
@@ -413,11 +393,6 @@ private fun axisTickIndices(size: Int): List<Int> {
         .distinct()
 }
 
-/**
- * 横軸ラベルの粒度を、選択中の期間の長さに応じて変える。
- * 「1ヶ月」のような短い期間では日付(M/d)まで出し、「半年」「1年」「全期間」のように
- * 長くなるほど年月(yyyy/M)に切り替えて、ラベルが詰まって読めなくなるのを防ぐ。
- */
 private fun axisDateLabel(points: List<WeightEntity>, index: Int): String {
     val spanDays = ChronoUnit.DAYS.between(
         LocalDate.parse(points.first().date),
@@ -453,7 +428,7 @@ private fun ChartMessage(message: String) {
         Text(
             message,
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = EspressoColors.StoneMutedText,
         )
     }
 }

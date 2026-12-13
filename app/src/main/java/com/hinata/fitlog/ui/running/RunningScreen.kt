@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -45,6 +46,8 @@ import com.hinata.fitlog.running.RunTrackState
 import com.hinata.fitlog.running.RunTrackingController
 import com.hinata.fitlog.running.hasTrackingPermissions
 import com.hinata.fitlog.running.trackingPermissions
+import com.hinata.fitlog.ui.theme.EspressoCard
+import com.hinata.fitlog.ui.theme.EspressoScreenHeader
 import java.time.LocalDate
 import kotlinx.coroutines.launch
 
@@ -164,7 +167,10 @@ private fun RunningMainScreen(
         }
     }
 
-    Scaffold(snackbarHost = { SnackbarHost(snackbarHostState) }) { innerPadding ->
+    Scaffold(
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        snackbarHost = { SnackbarHost(snackbarHostState) },
+    ) { innerPadding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -172,14 +178,12 @@ private fun RunningMainScreen(
                 .verticalScroll(rememberScrollState())
                 .padding(16.dp),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text("ランニング", style = MaterialTheme.typography.titleLarge)
-                TextButton(onClick = onOpenList) { Text("記録") }
-            }
+            EspressoScreenHeader(
+                title = "ランニング",
+                actions = {
+                    TextButton(onClick = onOpenList) { Text("記録") }
+                },
+            )
 
             RunningWeekCalendar(
                 records = items,
@@ -266,7 +270,7 @@ private fun TimerCard(
     val pace = formatPace(state.distanceKm, state.elapsedSec / 60.0)
     val tracking = state.status == RunStatus.TRACKING
 
-    Card(modifier = modifier.fillMaxWidth()) {
+    EspressoCard(modifier = modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
