@@ -63,6 +63,23 @@ class FitLogApp : Application() {
         }
     }
 
+    /**
+     * アプリを開いたときに呼ぶ。記録の写しを送ってから（変わっていれば）、ラズパイの「今日のおすすめ」を
+     * 取ってくる。送ってから取ることで、今日の記録まで入った判定になる。どちらも Wi-Fi のときだけ。
+     */
+    fun syncAndFetchJudgmentInBackground() {
+        applicationScope.launch {
+            try {
+                serverSync.sync(manual = false)
+                serverSync.fetchJudgment(manual = false)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // 自動の更新の失敗でアプリを落とさない。ホームには前に取れた判定が出たまま
+            }
+        }
+    }
+
     override fun onCreate() {
         super.onCreate()
         applicationScope.launch { planRepository.syncSeeds() }

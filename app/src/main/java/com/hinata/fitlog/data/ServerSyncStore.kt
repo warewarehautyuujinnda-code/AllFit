@@ -50,18 +50,60 @@ class ServerSyncStore(context: Context) {
     )
     val status: StateFlow<ServerSyncStatus> = _status.asStateFlow()
 
+    private val _judgment = MutableStateFlow(
+        prefs.getString(KEY_JUDGMENT_JSON, null)?.let { json ->
+            CachedJudgment(json = json, fetchedAt = prefs.getString(KEY_JUDGMENT_FETCHED_AT, null).orEmpty())
+        }
+    )
+
+    /**
+     * 最後にラズパイから取れた「今日のおすすめ」。家の外（ジムなど）でもホーム画面に出せるよう保存しておく。
+     * ラズパイの判定の写しであって記録ではないので、書き出しJSON（FitLogBackup）には入れない。
+     */
+    val judgment: StateFlow<CachedJudgment?> = _judgment.asStateFlow()
+
+    private val _judgmentMessage = MutableStateFlow<String?>(null)
+
+    /** 最後に「今日のおすすめ」を取りに行ったときの結果（失敗したときだけ入る）。アプリを閉じれば消える */
+    val judgmentMessage: StateFlow<String?> = _judgmentMessage.asStateFlow()
+
+    fun saveJudgment(json: String, fetchedAt: String) {
+        prefs.edit {
+            putString(KEY_JUDGMENT_JSON, json)
+            putString(KEY_JUDGMENT_FETCHED_AT, fetchedAt)
+        }
+        _judgment.value = CachedJudgment(json, fetchedAt)
+        _judgmentMessage.value = null
+    }
+
+    fun recordJudgmentFailure(message: String) {
+        _judgmentMessage.value = message
+    }
+
     /** 最後に送れた中身の指紋（[ServerSyncRules.contentHash]）。同じ中身なら自動ではもう送らない */
     val lastSentHash: String?
         get() = prefs.getString(KEY_LAST_HASH, null)
 
-    /** 送り先と合言葉を保存する。送り先が変わったら次は必ず送るよう、指紋は消しておく */
+    /**
+     * 送り先と合言葉を保存する。送り先が変わったら次は必ず送るよう、指紋は消しておく。
+     * 送り先が変わったときは、前のサーバーの「今日のおすすめ」も消す（別のサーバーの判定を出し続けないため）。
+     */
     fun saveSettings(baseUrl: String, token: String) {
+        val serverChanged = baseUrl != _settings.value.baseUrl
         prefs.edit {
             putString(KEY_URL, baseUrl)
             putString(KEY_TOKEN, token)
             remove(KEY_LAST_HASH)
+            if (serverChanged) {
+                remove(KEY_JUDGMENT_JSON)
+                remove(KEY_JUDGMENT_FETCHED_AT)
+            }
         }
         _settings.value = ServerSettings(baseUrl, token)
+        if (serverChanged) {
+            _judgment.value = null
+            _judgmentMessage.value = null
+        }
     }
 
     fun recordSuccess(at: String, message: String, hash: String) {
@@ -86,5 +128,7 @@ class ServerSyncStore(context: Context) {
         const val KEY_LAST_SUCCESS = "last_success_at"
         const val KEY_LAST_MESSAGE = "last_message"
         const val KEY_LAST_HASH = "last_sent_hash"
+        const val KEY_JUDGMENT_JSON = "judgment_json"
+        const val KEY_JUDGMENT_FETCHED_AT = "judgment_fetched_at"
     }
 }
