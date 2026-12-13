@@ -15,6 +15,7 @@ import com.hinata.fitlog.domain.BodyPart
 import com.hinata.fitlog.domain.StrengthPlanProgress
 import com.hinata.fitlog.domain.parseOptionalDouble
 import com.hinata.fitlog.domain.parseOptionalInt
+import com.hinata.fitlog.domain.parseOptionalRpe
 import com.hinata.fitlog.domain.strengthProgressOf
 import com.hinata.fitlog.domain.weekStartOf
 import com.hinata.fitlog.domain.weeklyPlanFor
@@ -29,6 +30,17 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+
+/**
+ * セット入力画面から受け取る、1セット分の入力テキスト。どれも任意で、未入力は空文字。
+ * 数値として読めるかどうかは [StrengthViewModel.save] で確かめる。
+ */
+data class SetDraft(
+    val weight: String,
+    val reps: String,
+    /** RPE（きつさ）。1〜10 */
+    val rpe: String = "",
+)
 
 /**
  * 筋トレの記録（FR-02）。保存と一覧の取得、種目の定義（説明・一覧からの削除）を担う。
@@ -80,7 +92,7 @@ class StrengthViewModel(app: Application) : AndroidViewModel(app) {
      * 保存する。種目名とセット1件以上は必須。各セットの重量・回数は任意（自重トレ等）。
      * 任意項目は未入力なら null として保存し、入力があるのに数値として読めない場合は
      * 黙って捨てずに保存を失敗させる。
-     * @param sets 各セットの（重量入力, 回数入力）のテキスト。順番がそのままセットの順になる
+     * @param sets 各セットの重量・回数・RPE の入力テキスト。順番がそのままセットの順になる
      * @param memo その回のメモ（感覚・感想など）。未入力なら null として保存する
      * @return 入力が正しく保存できたら true
      */
@@ -88,16 +100,17 @@ class StrengthViewModel(app: Application) : AndroidViewModel(app) {
         date: String,
         exText: String,
         part: BodyPart?,
-        sets: List<Pair<String, String>>,
+        sets: List<SetDraft>,
         memo: String = "",
     ): Boolean {
         val ex = exText.trim()
         if (date.isBlank() || ex.isEmpty() || sets.isEmpty()) return false
 
-        val parsedSets = sets.map { (weightText, repsText) ->
-            val weight = parseOptionalDouble(weightText) ?: return false
-            val reps = parseOptionalInt(repsText) ?: return false
-            weight.value to reps.value
+        val parsedSets = sets.map { draft ->
+            val weight = parseOptionalDouble(draft.weight) ?: return false
+            val reps = parseOptionalInt(draft.reps) ?: return false
+            val rpe = parseOptionalRpe(draft.rpe) ?: return false
+            Triple(weight.value, reps.value, rpe.value)
         }
 
         val record = StrengthEntity(
@@ -107,8 +120,8 @@ class StrengthViewModel(app: Application) : AndroidViewModel(app) {
             memo = memo.trim().ifEmpty { null },
             createdAt = isoNow(),
         )
-        val setEntities = parsedSets.mapIndexed { index, (weight, reps) ->
-            StrengthSetEntity(recordId = record.id, setIndex = index, weight = weight, reps = reps)
+        val setEntities = parsedSets.mapIndexed { index, (weight, reps, rpe) ->
+            StrengthSetEntity(recordId = record.id, setIndex = index, weight = weight, reps = reps, rpe = rpe)
         }
 
         viewModelScope.launch { repository.save(record, setEntities) }

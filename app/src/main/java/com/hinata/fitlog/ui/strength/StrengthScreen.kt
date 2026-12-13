@@ -119,7 +119,7 @@ fun StrengthScreen(viewModel: StrengthViewModel = viewModel()) {
                 scope.launch {
                     snackbarHostState.showSnackbar(
                         if (ok) "保存しました"
-                        else "重量・回数は正の数で入力してください"
+                        else "重量・回数は正の数、RPE は 1〜10 で入力してください"
                     )
                 }
             },

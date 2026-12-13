@@ -156,7 +156,8 @@ class FitLogRepository(private val db: AppDatabase) {
                     )
                 )
                 runningSplitDao.upsertAll(backup.runningSplit)
-                strengthSetDao.upsertAll(backup.strengthSet)
+                // RPE は version 10 で足した項目。古いバックアップで端末の RPE を消さない
+                strengthSetDao.upsertAll(keepKnownRpe(backup.strengthSet, strengthSetDao.getAll()))
                 runningPointDao.upsertAll(backup.runningPoint)
                 importExercises(backup.exercise)
             }

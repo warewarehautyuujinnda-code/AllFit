@@ -362,11 +362,12 @@ private fun ExerciseRecordsDialog(
     )
 }
 
-/** 重量・回数のうち入力がある項目だけをつなげる。両方未入力（自重トレ等）もありうる */
+/** 重量・回数のうち入力がある項目だけをつなげ、RPE があれば後ろに添える。すべて未入力（自重トレ等）もありうる */
 private fun describeSet(set: StrengthSetEntity): String {
     val parts = listOfNotNull(
         set.weight?.let { "${formatAmount(it)} kg" },
         set.reps?.let { "$it 回" },
     )
-    return if (parts.isEmpty()) "記録あり" else parts.joinToString(" × ")
+    val amount = if (parts.isEmpty()) "記録あり" else parts.joinToString(" × ")
+    return set.rpe?.let { "$amount（RPE ${formatAmount(it)}）" } ?: amount
 }
