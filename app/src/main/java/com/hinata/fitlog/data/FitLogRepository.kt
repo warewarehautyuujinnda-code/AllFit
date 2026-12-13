@@ -54,6 +54,12 @@ class FitLogRepository(private val db: AppDatabase) {
      */
     private val importJson = Json { ignoreUnknownKeys = true }
 
+    /**
+     * 自宅サーバー（ラズパイ）へ送る用の JSON 設定。
+     * 送るだけで人は読まないので空白は入れない。encodeDefaults は書き出しと同じ理由で付ける。
+     */
+    private val serverJson = Json { encodeDefaults = true }
+
     /** 種別ごとの件数。記録の追加・削除に追従する（FR-14） */
     val counts: Flow<RecordCounts> = combine(
         weightDao.observeCount(),
@@ -76,6 +82,27 @@ class FitLogRepository(private val db: AppDatabase) {
             exercise = exerciseDao.getAll(),
         )
         exportJson.encodeToString(FitLogBackup.serializer(), backup)
+    }
+
+    /**
+     * 自宅サーバー（ラズパイ）へ送る分の JSON（[ServerSync] が使う）。
+     *
+     * 形は書き出し（[exportToJson]）と同じ [FitLogBackup] で、体重・筋トレ・セット・種目だけを入れる。
+     * ランニングと食事は、ラズパイ側が Google Health から取るので送らない。
+     * 中身が同じなら毎回同じ文字列になるように、書き出し日時（exportedAt）は空のままにする
+     * （前回と同じ中身かどうかを、文字列の指紋で比べるため）。
+     * 4種類を読む途中で記録が変わって食い違わないよう、1つのトランザクションで読む。
+     */
+    suspend fun exportForServer(): String = withContext(Dispatchers.IO) {
+        val backup = db.withTransaction {
+            FitLogBackup(
+                weight = weightDao.getAll(),
+                strength = strengthDao.getAll(),
+                strengthSet = strengthSetDao.getAll(),
+                exercise = exerciseDao.getAll(),
+            )
+        }
+        serverJson.encodeToString(FitLogBackup.serializer(), backup)
     }
 
     /**

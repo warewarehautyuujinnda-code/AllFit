@@ -8,7 +8,11 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
     <!-- Android 13+ で計測中の常駐通知を表示するために必要 -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <!-- 記録詳細の経路図で衛星写真の地図タイルを取得するためだけに使う（記録データは送らない） -->
+    <!--
+      ・記録詳細の経路図で、衛星写真の地図タイルを取得する
+      ・体重と筋トレの記録の写しを、自宅のラズパイ（FitLog サーバー。インターネットには非公開）へ送る（ServerSync）
+      それ以外の外部へ記録データは送らない。
+    -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
@@ -19,6 +23,7 @@
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
+        android:networkSecurityConfig="@xml/network_security_config"
         android:theme="@style/Theme.FitLog">
         <activity
             android:name=".MainActivity"

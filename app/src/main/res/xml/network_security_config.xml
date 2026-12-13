@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  通信の決まり。Android は暗号化なしの http を初期状態で止めるので、
+  自宅のラズパイ（FitLog サーバー。インターネットには公開していない）だけ http を許可する。
+  ほかの通信（地図タイルなど）はこれまでどおり https だけ。
+  ラズパイの IP アドレスを変えたら、ここも書き換えてビルドし直すこと。
+-->
+<network-security-config>
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">192.168.11.6</domain>
+    </domain-config>
+</network-security-config>
