@@ -1,0 +1,116 @@
+package com.hinata.fitlog.data
+
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
+import java.time.Instant
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+
+/**
+ * 体重・筋トレの記録の「写し」を、自宅のラズパイ（FitLog サーバー）へ送る。
+ *
+ * - 端末の記録はそのまま残る。送れなくてもアプリの動作は何も変わらない。
+ * - 毎回すべての記録（体重・筋トレ・セット・種目）を送る。サーバーは受け取るたびに丸ごと
+ *   入れ替えるので、直した記録・消した記録もそのまま反映される。そのため「未送信」の印を
+ *   Room に持たなくてよい（テーブルもマイグレーションも増やさない）。
+ * - 自動で送るのは、Wi-Fi につながっていて、前回送れたときから中身が変わったときだけ。
+ * - サーバーはインターネットに公開しない前提なので、家の外ではつながらずに静かに失敗する。
+ */
+class ServerSync(
+    private val context: Context,
+    private val repository: FitLogRepository,
+    private val store: ServerSyncStore,
+) {
+    /** 画面を開いた・閉じたが続いても、送信が重ならないようにする */
+    private val mutex = Mutex()
+    private val responseJson = Json { ignoreUnknownKeys = true }
+
+    /**
+     * 記録を送る。
+     * @param manual 設定画面の「今すぐ送る」なら true。Wi-Fi かどうか・中身が変わったかに関係なく送る
+     * @return 画面に出す結果の文言
+     */
+    suspend fun sync(manual: Boolean): String = withContext(Dispatchers.IO) {
+        mutex.withLock {
+            val settings = store.settings.value
+            val base = ServerSyncRules.normalizeBase(settings.baseUrl)
+            if (base == null || settings.token.isBlank()) {
+                return@withLock "送り先と合言葉が設定されていません"
+            }
+            if (!manual && !isOnWifi()) {
+                return@withLock "Wi-Fi ではないので送りませんでした"
+            }
+
+            val json = repository.exportForServer()
+            val hash = ServerSyncRules.contentHash(json)
+            if (!manual && hash == store.lastSentHash) {
+                return@withLock "前回から変わっていないので送りませんでした"
+            }
+
+            try {
+                val (code, body) = post(ServerSyncRules.manualUrl(base), settings.token, json)
+                val serverMessage = messageOf(body)
+                if (code in 200..299) {
+                    val text = serverMessage ?: "送りました"
+                    store.recordSuccess(Instant.now().toString(), text, hash)
+                    text
+                } else {
+                    val text = "送れませんでした（HTTP $code）" + (serverMessage?.let { ": $it" } ?: "")
+                    store.recordFailure(text)
+                    text
+                }
+            } catch (e: IOException) {
+                // つながらない・時間切れ・http が許可されていない（UnknownServiceException）など
+                val text = "ラズパイにつながりませんでした（家の Wi-Fi にいるか、送り先が合っているか確かめてください）"
+                store.recordFailure(text)
+                text
+            }
+        }
+    }
+
+    private fun isOnWifi(): Boolean {
+        val cm = context.getSystemService(ConnectivityManager::class.java) ?: return false
+        val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
+        return caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
+    }
+
+    /** JSON を POST して、(HTTPの番号, 返ってきた本文) を返す */
+    private fun post(url: String, token: String, json: String): Pair<Int, String> {
+        val conn = URL(url).openConnection() as HttpURLConnection
+        try {
+            conn.requestMethod = "POST"
+            conn.connectTimeout = CONNECT_TIMEOUT_MS
+            conn.readTimeout = READ_TIMEOUT_MS
+            conn.doOutput = true
+            conn.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            conn.setRequestProperty("X-FitLog-Token", token)
+            conn.outputStream.use { it.write(json.toByteArray(Charsets.UTF_8)) }
+            val code = conn.responseCode
+            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+            val body = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+            return code to body
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    /** サーバーの返事 {"ok": ..., "message": "..."} から message を取り出す。読めなければ null */
+    private fun messageOf(body: String): String? = runCatching {
+        responseJson.parseToJsonElement(body).jsonObject["message"]?.jsonPrimitive?.content
+    }.getOrNull()
+
+    private companion object {
+        /** 家の外ではすぐあきらめるよう、つなぐまでの待ち時間は短くする */
+        const val CONNECT_TIMEOUT_MS = 3_000
+        const val READ_TIMEOUT_MS = 20_000
+    }
+}

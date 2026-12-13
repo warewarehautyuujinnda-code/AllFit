@@ -85,7 +85,8 @@ fun DataScreen(viewModel: DataViewModel = viewModel()) {
 
             Text("バックアップ", style = MaterialTheme.typography.titleMedium)
             Text(
-                "記録は端末内にだけ保存されています。端末の紛失やアプリの削除で消えないよう、" +
+                "記録は端末内に保存されています（ラズパイへの送信を設定していれば、体重・筋トレの写しはラズパイにもあります）。" +
+                    "端末の紛失やアプリの削除で消えないよう、" +
                     "ときどき書き出して保管してください。書き出したJSONはそのままAIに渡せます。",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
