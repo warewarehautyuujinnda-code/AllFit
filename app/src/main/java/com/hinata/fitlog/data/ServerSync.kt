@@ -7,6 +7,7 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.time.Instant
+import java.time.OffsetDateTime
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -77,6 +78,53 @@ class ServerSync(
         }
     }
 
+    /**
+     * ラズパイから「今日のおすすめ」（judge.py の判定）を取ってきて、端末に保存する。
+     * 取れなかったときは前に取れた判定をそのまま残す（家の外では、それを出し続ける）。
+     * @param manual ホーム画面の「更新」なら true。Wi-Fi かどうかに関係なく取りに行く
+     * @return 結果の文言
+     */
+    suspend fun fetchJudgment(manual: Boolean): String = withContext(Dispatchers.IO) {
+        mutex.withLock {
+            val settings = store.settings.value
+            val base = ServerSyncRules.normalizeBase(settings.baseUrl)
+            if (base == null || settings.token.isBlank()) {
+                return@withLock "送り先と合言葉が設定されていません"
+            }
+            if (!manual && !isOnWifi()) {
+                return@withLock "Wi-Fi ではないので取りに行きませんでした"
+            }
+            try {
+                val (code, body) = get(JudgmentRules.judgmentUrl(base), settings.token)
+                if (code in 200..299) {
+                    JudgmentRules.extractJudgment(body).fold(
+                        onSuccess = { judgmentJson ->
+                            store.saveJudgment(judgmentJson, OffsetDateTime.now().toString())
+                            "今日のおすすめを更新しました"
+                        },
+                        onFailure = { e ->
+                            val text = e.message ?: "判定の形が読めませんでした"
+                            store.recordJudgmentFailure(text)
+                            text
+                        },
+                    )
+                } else {
+                    val text = when (code) {
+                        // サーバーが古い（v7 以前）と、この口がまだ無い
+                        404 -> "ラズパイが今日のおすすめに対応していません（fitlog-server を v8 にしてください）"
+                        else -> "取れませんでした（HTTP $code）" + (JudgmentRules.messageOf(body)?.let { ": $it" } ?: "")
+                    }
+                    store.recordJudgmentFailure(text)
+                    text
+                }
+            } catch (e: IOException) {
+                val text = "ラズパイにつながりませんでした（家の Wi-Fi で開くと更新されます）"
+                store.recordJudgmentFailure(text)
+                text
+            }
+        }
+    }
+
     private fun isOnWifi(): Boolean {
         val cm = context.getSystemService(ConnectivityManager::class.java) ?: return false
         val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
@@ -94,6 +142,24 @@ class ServerSync(
             conn.setRequestProperty("Content-Type", "application/json; charset=utf-8")
             conn.setRequestProperty("X-FitLog-Token", token)
             conn.outputStream.use { it.write(json.toByteArray(Charsets.UTF_8)) }
+            val code = conn.responseCode
+            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+            val body = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+            return code to body
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    /** GET して、(HTTPの番号, 返ってきた本文) を返す */
+    private fun get(url: String, token: String): Pair<Int, String> {
+        val conn = URL(url).openConnection() as HttpURLConnection
+        try {
+            conn.requestMethod = "GET"
+            conn.connectTimeout = CONNECT_TIMEOUT_MS
+            conn.readTimeout = READ_TIMEOUT_MS
+            conn.setRequestProperty("Accept", "application/json")
+            conn.setRequestProperty("X-FitLog-Token", token)
             val code = conn.responseCode
             val stream = if (code in 200..299) conn.inputStream else conn.errorStream
             val body = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()

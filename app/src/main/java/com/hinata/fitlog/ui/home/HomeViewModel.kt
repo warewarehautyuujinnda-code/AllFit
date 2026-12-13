@@ -4,6 +4,8 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.hinata.fitlog.FitLogApp
+import com.hinata.fitlog.data.JudgmentRules
+import com.hinata.fitlog.data.TodayRecommendationUi
 import com.hinata.fitlog.domain.HomeSummary
 import com.hinata.fitlog.domain.TrendPeriod
 import com.hinata.fitlog.domain.WeightTrend
@@ -17,12 +19,14 @@ import com.hinata.fitlog.domain.weeklyPlanFor
 import com.hinata.fitlog.ui.common.DateUtil
 import com.hinata.fitlog.ui.common.currentDateFlow
 import java.time.LocalDate
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 
 /**
  * ホーム画面（FR-06〜07）。当日サマリーと体重推移グラフの購読を担う。
@@ -90,4 +94,46 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
             weightGoal = wGoal,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), WeeklyGoalSummary())
+
+    private val serverSyncStore = (app as FitLogApp).serverSyncStore
+    private val serverSync = (app as FitLogApp).serverSync
+    private val refreshing = MutableStateFlow(false)
+
+    /**
+     * ラズパイの「今日のおすすめ」。取ってくるのはアプリを開いたとき（FitLogApp）と「更新」を押したとき。
+     * 家の外では、最後に取れた判定を出す（今日の判定でなければ、カードでそう分かるようにする）。
+     */
+    val todayRecommendation: StateFlow<TodayRecommendationUi> = combine(
+        serverSyncStore.settings,
+        serverSyncStore.judgment,
+        serverSyncStore.judgmentMessage,
+        refreshing,
+        currentDate,
+    ) { settings, cached, message, isRefreshing, date ->
+        JudgmentRules.uiStateOf(
+            configured = settings.isConfigured,
+            cached = cached,
+            today = date,
+            refreshing = isRefreshing,
+            message = message,
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TodayRecommendationUi())
+
+    /** 「更新」ボタン。記録を送ってから（変わっていれば）、今日のおすすめを取り直す */
+    fun refreshRecommendation() {
+        if (refreshing.value) return
+        viewModelScope.launch {
+            refreshing.value = true
+            try {
+                serverSync.sync(manual = false)
+                serverSync.fetchJudgment(manual = true)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                serverSyncStore.recordJudgmentFailure("更新できませんでした（${e.message ?: e::class.simpleName}）")
+            } finally {
+                refreshing.value = false
+            }
+        }
+    }
 }

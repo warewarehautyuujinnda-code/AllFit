@@ -24,7 +24,7 @@ import com.hinata.fitlog.domain.weightGoalDifferenceLabel
 import com.hinata.fitlog.ui.common.DateUtil
 
 /**
- * ホーム画面。当日サマリー（FR-06）・体重推移グラフ（FR-07）。
+ * ホーム画面。今日のおすすめ（ラズパイの判定）・当日サマリー（FR-06）・体重推移グラフ（FR-07）。
  */
 @Composable
 fun HomeScreen(viewModel: HomeViewModel = viewModel()) {
@@ -33,6 +33,7 @@ fun HomeScreen(viewModel: HomeViewModel = viewModel()) {
     val period by viewModel.weightTrendPeriod.collectAsState()
     val goal by viewModel.weightGoal.collectAsState()
     val weeklyGoal by viewModel.weeklyGoalSummary.collectAsState()
+    val recommendation by viewModel.todayRecommendation.collectAsState()
 
     LazyColumn(
         modifier = Modifier
@@ -40,6 +41,18 @@ fun HomeScreen(viewModel: HomeViewModel = viewModel()) {
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        // トレーニングの前に開いてすぐ分かるよう、いちばん上に出す
+        item {
+            TodayRecommendationSection(
+                ui = recommendation,
+                onRefresh = viewModel::refreshRecommendation,
+            )
+        }
+
+        item {
+            HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+        }
+
         item {
             Text("今日のサマリー", style = MaterialTheme.typography.titleLarge)
             Text(

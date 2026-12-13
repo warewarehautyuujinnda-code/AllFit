@@ -45,6 +45,11 @@
   そのため「未送信」の印を Room に持たない（テーブルもマイグレーションも増やさない）。
   `FitLogBackup` の項目を変えたら、ラズパイ側（`fitlog-server/server.py` の `to_rows`）も合わせる。
 - 送り先と合言葉は SharedPreferences（`ServerSyncStore`）に置き、書き出しJSONには入れない。
+- ホームの「今日のおすすめ」（FR-15）は、ラズパイの `GET /api/judgment`（合言葉は送信と同じ `X-FitLog-Token`）から取る。
+  アプリを開いたときに「送る → 取る」の順で動く（今日の記録まで入った判定にするため）。
+  判定の中身はラズパイの `judge.py` / `judge_config.py` で決まり、アプリは出すだけ。数字の調整はラズパイ側で行う。
+  最後に取れた判定は `ServerSyncStore` に保存して家の外でも出す。ラズパイの判定の写しで記録ではないので、書き出しJSONには入れない。
+  返事の形を変えたら、ラズパイ側の `schema_version` と `JudgmentRules.SUPPORTED_SCHEMA` を合わせて上げる。
 - ラズパイはインターネットに公開しない。暗号化なしの http を許可するのは
   `res/xml/network_security_config.xml` に書いたラズパイの IP アドレスだけ。
 
