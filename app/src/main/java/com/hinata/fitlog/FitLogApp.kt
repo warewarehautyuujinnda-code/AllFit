@@ -24,7 +24,7 @@ class FitLogApp : Application() {
 
     val database: AppDatabase by lazy { AppDatabase.getInstance(this) }
 
-    /** 4種別をまたぐ操作（書き出し・読み込み・全削除・件数）の入り口 */
+    /** 4種別をまたぐ操作（書き出し・読み込み・件数）の入り口 */
     val repository: FitLogRepository by lazy { FitLogRepository(database) }
 
     /** ランニングの記録とGPS内訳をまとめて扱う入り口 */

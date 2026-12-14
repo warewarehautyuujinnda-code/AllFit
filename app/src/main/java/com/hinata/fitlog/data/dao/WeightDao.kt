@@ -27,7 +27,4 @@ interface WeightDao {
 
     @Query("DELETE FROM weight WHERE id = :id")
     suspend fun deleteById(id: String)
-
-    @Query("DELETE FROM weight")
-    suspend fun deleteAll()
 }

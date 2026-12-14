@@ -20,7 +20,4 @@ interface RunningSplitDao {
 
     @Query("DELETE FROM running_split WHERE runId = :runId")
     suspend fun deleteByRunId(runId: String)
-
-    @Query("DELETE FROM running_split")
-    suspend fun deleteAll()
 }
