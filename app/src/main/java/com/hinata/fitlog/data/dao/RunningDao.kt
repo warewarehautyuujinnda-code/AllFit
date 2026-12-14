@@ -33,7 +33,4 @@ interface RunningDao {
 
     @Query("DELETE FROM running WHERE id = :id")
     suspend fun deleteById(id: String)
-
-    @Query("DELETE FROM running")
-    suspend fun deleteAll()
 }

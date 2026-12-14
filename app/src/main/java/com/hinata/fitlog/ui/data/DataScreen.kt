@@ -11,9 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -24,14 +22,11 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -40,7 +35,9 @@ import com.hinata.fitlog.data.RecordCounts
 import com.hinata.fitlog.ui.theme.EspressoScreenHeader
 
 /**
- * データ画面。書き出し（FR-11）・読み込み（FR-12）・全削除（FR-13）・統計（FR-14）。
+ * データ画面。書き出し（FR-11）・読み込み（FR-12）・統計（FR-14）。
+ *
+ * 記録をまとめて消すボタン（旧 FR-13 全データ削除）は置かない（Issue #116）。
  */
 @Composable
 fun DataScreen(viewModel: DataViewModel = viewModel()) {
@@ -48,7 +45,6 @@ fun DataScreen(viewModel: DataViewModel = viewModel()) {
     val busy by viewModel.busy.collectAsState()
 
     val snackbarHostState = remember { SnackbarHostState() }
-    var showDeleteConfirm by remember { mutableStateOf(false) }
 
     // 書き出し先・読み込み元はシステムのファイル選択に任せる。
     // 利用者がファイルを選ぶ方式なのでストレージの権限は不要。
@@ -121,27 +117,6 @@ fun DataScreen(viewModel: DataViewModel = viewModel()) {
 
             HorizontalDivider(modifier = Modifier.padding(top = 8.dp))
 
-            Text("全データ削除", style = MaterialTheme.typography.titleMedium)
-            Text(
-                "4種別すべての記録を消します。元に戻せないので、先に書き出しておくことをおすすめします。" +
-                    "種目の説明は記録そのものではないので、ここでは消えません。",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Button(
-                onClick = { showDeleteConfirm = true },
-                enabled = !busy && counts.total > 0,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.error,
-                    contentColor = MaterialTheme.colorScheme.onError,
-                ),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text("すべての記録を削除")
-            }
-
-            HorizontalDivider(modifier = Modifier.padding(top = 8.dp))
-
             // 新しいAPKを入れたあと本当に入れ替わったのかを、本人がここで確認できるようにする。
             // Playストア経由ではないので「更新されたはず」を信じるしかない状態を避けたい。
             Text("バージョン", style = MaterialTheme.typography.titleMedium)
@@ -152,30 +127,6 @@ fun DataScreen(viewModel: DataViewModel = viewModel()) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-    }
-
-    if (showDeleteConfirm) {
-        AlertDialog(
-            onDismissRequest = { showDeleteConfirm = false },
-            title = { Text("すべての記録を削除しますか？") },
-            text = {
-                Text(
-                    "体重 ${counts.weight}件 / 筋トレ ${counts.strength}件 / " +
-                        "ラン ${counts.running}件 / 食事 ${counts.meal}件、" +
-                        "合計 ${counts.total}件をすべて削除します。\n\n" +
-                        "この操作は元に戻せません。"
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    showDeleteConfirm = false
-                    viewModel.deleteAll()
-                }) { Text("すべて削除") }
-            },
-            dismissButton = {
-                TextButton(onClick = { showDeleteConfirm = false }) { Text("キャンセル") }
-            },
-        )
     }
 }
 

@@ -16,7 +16,4 @@ interface StrengthSetDao {
 
     @Query("DELETE FROM strength_set WHERE recordId IN (:recordIds)")
     suspend fun deleteByRecordIds(recordIds: List<String>)
-
-    @Query("DELETE FROM strength_set")
-    suspend fun deleteAll()
 }

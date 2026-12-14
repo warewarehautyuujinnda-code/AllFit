@@ -21,7 +21,7 @@ data class RecordCounts(
 
 /**
  * 4種別をまたぐデータ操作（FR-11〜14）をまとめた入り口。
- * 個々の記録画面は各 DAO を直接使うが、書き出し・読み込み・全削除・件数は
+ * 個々の記録画面は各 DAO を直接使うが、書き出し・読み込み・件数は
  * 4テーブルを横断するため、ここに集約して各画面から重複した知識を持たせない。
  */
 class FitLogRepository(private val db: AppDatabase) {
@@ -185,23 +185,5 @@ class FitLogRepository(private val db: AppDatabase) {
             }
         }
         exerciseDao.insertMissingFromRecords(isoNow())
-    }
-
-    /**
-     * すべての記録を削除する（FR-13）。4テーブルが中途半端に消えないよう一括で行う。
-     *
-     * 種目の定義（説明）はここでも消さない。利用者が書いた種目の説明は記録そのものではなく、
-     * 消さずに残す決まりにしている（AGENTS.md の絶対ルール）。
-     */
-    suspend fun deleteAll() = withContext(Dispatchers.IO) {
-        db.withTransaction {
-            weightDao.deleteAll()
-            strengthDao.deleteAll()
-            runningDao.deleteAll()
-            mealDao.deleteAll()
-            runningSplitDao.deleteAll()
-            strengthSetDao.deleteAll()
-            runningPointDao.deleteAll()
-        }
     }
 }

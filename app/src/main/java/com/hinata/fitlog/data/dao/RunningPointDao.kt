@@ -20,7 +20,4 @@ interface RunningPointDao {
 
     @Query("DELETE FROM running_point WHERE runId = :runId")
     suspend fun deleteByRunId(runId: String)
-
-    @Query("DELETE FROM running_point")
-    suspend fun deleteAll()
 }

@@ -55,14 +55,4 @@ class ExerciseRetentionRuleTest {
         // REPLACE は競合した行を削除してから挿入するため、説明や記録を落としうる
         assertTrue("OnConflictStrategy.REPLACE を ExerciseDao で使わない", "REPLACE" !in code)
     }
-
-    @Test
-    fun `全データ削除でも種目の定義は消さない`() {
-        val repository = mainSources.first { it.name == "FitLogRepository.kt" }
-        val deleteAll = codeOf(repository).substringAfter("suspend fun deleteAll()")
-        assertTrue(
-            "全データ削除（FR-13）で種目の定義まで消している",
-            "exerciseDao" !in deleteAll,
-        )
-    }
 }

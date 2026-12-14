@@ -21,7 +21,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * データ画面（FR-11〜14）。書き出し・読み込み・全削除・件数表示を担う。
+ * データ画面（FR-11・12・14）。書き出し・読み込み・件数表示を担う。
+ *
+ * 記録をまとめて消す機能（旧 FR-13 全データ削除）は置かない。毎日の実データを
+ * 誤操作ひとつで失わないため（Issue #116）。消すのは各タブで1件ずつだけ。
  *
  * ファイルの選択自体は画面側のシステムのファイル選択（SAF）に任せ、
  * ここは受け取った Uri の読み書きだけを行う。保存先を利用者が選ぶので
@@ -101,17 +104,6 @@ class DataViewModel(app: Application) : AndroidViewModel(app) {
             )
             _busy.value = false
             _messages.emit(message)
-        }
-    }
-
-    /** すべての記録を削除する（FR-13）。確認は画面側で取る */
-    fun deleteAll() {
-        viewModelScope.launch {
-            val deleted = counts.value.total
-            runCatching { repository.deleteAll() }.fold(
-                onSuccess = { _messages.emit("すべての記録を削除しました（${deleted}件）") },
-                onFailure = { _messages.emit("削除に失敗しました: ${it.messageForUser()}") },
-            )
         }
     }
 
