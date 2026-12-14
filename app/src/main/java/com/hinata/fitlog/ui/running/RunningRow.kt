@@ -19,13 +19,17 @@ import com.hinata.fitlog.ui.common.RecordCard
  *
  * メモを書いた記録には本文の1行目を添える。開かなくてもメモの有無が分かるようにするためで、
  * 書式（`メモ: <本文>`）は筋トレの記録一覧に合わせている。
+ *
+ * @param onDelete null なら削除ボタンを出さない（Google Health のランは FitLog からは消せない）
+ * @param sourceNote どこの記録かの一言（例: Google Health）。FitLog だけの記録なら null
  */
 @Composable
 fun RunningRow(
     item: RunningEntity,
-    onDelete: () -> Unit,
+    onDelete: (() -> Unit)?,
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
+    sourceNote: String? = null,
 ) {
     RecordCard(
         summary = "${item.date}　${formatAmount(item.dist)} km",
@@ -33,7 +37,10 @@ fun RunningRow(
         modifier = modifier.let { if (onClick != null) it.clickable(onClick = onClick) else it },
     ) {
         Column(modifier = Modifier.padding(vertical = 8.dp)) {
-            Text(item.date, style = MaterialTheme.typography.bodySmall)
+            Text(
+                listOfNotNull(item.date, sourceNote).joinToString("　"),
+                style = MaterialTheme.typography.bodySmall,
+            )
             Text("${formatAmount(item.dist)} km", style = MaterialTheme.typography.bodyLarge)
             val detail = listOfNotNull(
                 item.min?.let { "${formatAmount(it)} 分" },

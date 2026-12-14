@@ -3,6 +3,9 @@ package com.hinata.fitlog
 import android.app.Application
 import com.hinata.fitlog.data.AppDatabase
 import com.hinata.fitlog.data.FitLogRepository
+import com.hinata.fitlog.data.GoogleHealthData
+import com.hinata.fitlog.data.GoogleHealthRules
+import com.hinata.fitlog.data.GoogleHealthStore
 import com.hinata.fitlog.data.PlanRepository
 import com.hinata.fitlog.data.RunningRepository
 import com.hinata.fitlog.data.ServerSync
@@ -14,6 +17,12 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 /**
@@ -44,8 +53,26 @@ class FitLogApp : Application() {
     /** 自宅サーバー（ラズパイ）の送り先・合言葉と、送った結果の保存先 */
     val serverSyncStore: ServerSyncStore by lazy { ServerSyncStore(this) }
 
-    /** 体重・筋トレの記録の写しをラズパイへ送る係 */
-    val serverSync: ServerSync by lazy { ServerSync(this, repository, serverSyncStore) }
+    /** ラズパイから取った Google Health の食事・運動の写しの保存先 */
+    val googleHealthStore: GoogleHealthStore by lazy { GoogleHealthStore(this, applicationScope) }
+
+    /** 体重・筋トレの記録の写しをラズパイへ送り、今日のおすすめ・Google Health の写しを取ってくる係 */
+    val serverSync: ServerSync by lazy { ServerSync(this, repository, serverSyncStore, googleHealthStore) }
+
+    /**
+     * 画面に出してよい Google Health の食事・運動の写し。まだ取れていない・送り先が変わったときは null。
+     * ホーム・食事タブ・ランニングタブが同じものを読む。
+     */
+    val googleHealthData: StateFlow<GoogleHealthData?> by lazy {
+        combine(googleHealthStore.cache, serverSyncStore.settings) { cache, settings ->
+            GoogleHealthRules.visibleData(cache, settings)
+        }.stateIn(applicationScope, SharingStarted.Eagerly, null)
+    }
+
+    private val _serverRefreshing = MutableStateFlow(false)
+
+    /** ラズパイとやりとりしている途中なら true。ホーム・食事・ランの「更新」の表示に使う */
+    val serverRefreshing: StateFlow<Boolean> = _serverRefreshing.asStateFlow()
 
     /**
      * 画面を開いたとき・閉じたときに呼ぶ。Wi-Fi につながっていて、前回から記録が
@@ -64,18 +91,31 @@ class FitLogApp : Application() {
     }
 
     /**
-     * アプリを開いたときに呼ぶ。記録の写しを送ってから（変わっていれば）、ラズパイの「今日のおすすめ」を
-     * 取ってくる。送ってから取ることで、今日の記録まで入った判定になる。どちらも Wi-Fi のときだけ。
+     * ラズパイとのやりとりをまとめて行う。アプリを開いたときと、ホーム・食事・ランの「更新」で呼ぶ。
+     *
+     * 1. 記録の写しを送る（変わっていれば）
+     * 2. Google Health の食事・運動の写しを取る（ラズパイがその場で Google Health から取り直してから返す）
+     * 3. 今日のおすすめを取る
+     *
+     * この順にすることで、おすすめが今日の記録・今日の食事まで入った判定になる。
+     * 自動（[manual] = false）は Wi-Fi のときだけ取りに行く。すでに動いている途中なら何もしない。
      */
-    fun syncAndFetchJudgmentInBackground() {
+    fun refreshFromServer(manual: Boolean) {
+        if (!_serverRefreshing.compareAndSet(false, true)) return
         applicationScope.launch {
             try {
                 serverSync.sync(manual = false)
-                serverSync.fetchJudgment(manual = false)
+                serverSync.fetchGoogleHealth(manual = manual)
+                serverSync.fetchJudgment(manual = manual)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                // 自動の更新の失敗でアプリを落とさない。ホームには前に取れた判定が出たまま
+                // 失敗でアプリを落とさない。画面には前に取れた内容が出たまま
+                if (manual) {
+                    serverSyncStore.recordJudgmentFailure("更新できませんでした（${e.message ?: e::class.simpleName}）")
+                }
+            } finally {
+                _serverRefreshing.value = false
             }
         }
     }

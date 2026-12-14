@@ -32,22 +32,31 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.hinata.fitlog.data.GoogleHealthMeal
+import com.hinata.fitlog.data.GoogleHealthRules
 import com.hinata.fitlog.data.entity.MealEntity
+import com.hinata.fitlog.domain.MealListItem
 import com.hinata.fitlog.domain.MealTotals
 import com.hinata.fitlog.domain.formatAmount
+import com.hinata.fitlog.domain.mealSourceLabel
+import com.hinata.fitlog.domain.pfcBalanceOf
 import com.hinata.fitlog.ui.common.DatePickerField
 import com.hinata.fitlog.ui.common.DateUtil
+import com.hinata.fitlog.ui.common.GoogleHealthStatusLine
 import com.hinata.fitlog.ui.common.RecordCard
 import com.hinata.fitlog.ui.theme.EspressoScreenHeader
+import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
 /**
  * 食事画面。入力（FR-04）・当日合計（FR-10）・履歴（FR-09）・削除（FR-05）。
+ * 合計と履歴には、ラズパイから取った Google Health の食事（写真・音声で記録したもの）も入る。
  */
 @Composable
 fun MealScreen(viewModel: MealViewModel = viewModel()) {
     val items by viewModel.items.collectAsState()
     val totals by viewModel.todayTotals.collectAsState()
+    val googleHealthStatus by viewModel.googleHealthStatus.collectAsState()
 
     var date by rememberSaveable { mutableStateOf(DateUtil.today()) }
     var name by rememberSaveable { mutableStateOf("") }
@@ -81,6 +90,14 @@ fun MealScreen(viewModel: MealViewModel = viewModel()) {
 
             item {
                 TodayTotalsCard(totals, modifier = Modifier.padding(top = 12.dp))
+            }
+
+            item {
+                GoogleHealthStatusLine(
+                    status = googleHealthStatus,
+                    onRefresh = viewModel::refreshGoogleHealth,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
             }
 
             item {
@@ -202,12 +219,18 @@ fun MealScreen(viewModel: MealViewModel = viewModel()) {
                     )
                 }
             } else {
-                items(items, key = { it.id }) { item ->
-                    MealRow(
-                        item = item,
-                        onDelete = { viewModel.delete(item) },
-                        modifier = Modifier.padding(top = 8.dp),
-                    )
+                items(items, key = { it.key }) { item ->
+                    when (item) {
+                        is MealListItem.Manual -> MealRow(
+                            item = item.meal,
+                            onDelete = { viewModel.delete(item.meal) },
+                            modifier = Modifier.padding(top = 8.dp),
+                        )
+                        is MealListItem.FromGoogleHealth -> GoogleHealthMealRow(
+                            meal = item.meal,
+                            modifier = Modifier.padding(top = 8.dp),
+                        )
+                    }
                 }
             }
         }
@@ -237,6 +260,52 @@ private fun TodayTotalsCard(totals: MealTotals, modifier: Modifier = Modifier) {
                         "C ${formatAmount(totals.carbs)}g",
                     style = MaterialTheme.typography.bodyMedium,
                 )
+            }
+            // PFC バランス: たんぱく質・脂質・炭水化物から取ったエネルギーの割合
+            pfcBalanceOf(totals)?.let { pfc ->
+                Text(
+                    "PFCバランス　P ${pfc.proteinPct}% ・ F ${pfc.fatPct}% ・ C ${pfc.carbsPct}%",
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+            }
+            Text(
+                mealSourceLabel(totals.manualCount, totals.googleHealthCount),
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+        }
+    }
+}
+
+/**
+ * Google Health の食事の1行。ラズパイの写しなので、FitLog からは消せない（消すときは Google Health で消す）。
+ * 手入力の記録と見分けられるよう、「Google Health」と食事の種類・時刻を添える。
+ */
+@Composable
+private fun GoogleHealthMealRow(meal: GoogleHealthMeal, modifier: Modifier = Modifier) {
+    RecordCard(
+        summary = "${meal.date}　${meal.name.orEmpty()}",
+        onDelete = null,
+        modifier = modifier,
+    ) {
+        Column(modifier = Modifier.padding(vertical = 8.dp)) {
+            val head = listOfNotNull(
+                meal.date,
+                GoogleHealthRules.clockLabel(meal.eatenAt),
+                GoogleHealthRules.mealTypeLabel(meal.mealType),
+                "Google Health",
+            ).joinToString("　")
+            Text(head, style = MaterialTheme.typography.bodySmall)
+            Text(meal.name?.ifBlank { null } ?: "（名前なし）", style = MaterialTheme.typography.bodyLarge)
+            val detail = listOfNotNull(
+                meal.kcal?.let { "${it.roundToInt()} kcal" },
+                meal.proteinG?.let { "P ${formatAmount(it)}g" },
+                meal.fatG?.let { "F ${formatAmount(it)}g" },
+                meal.carbG?.let { "C ${formatAmount(it)}g" },
+            ).joinToString("  /  ")
+            if (detail.isNotEmpty()) {
+                Text(detail, style = MaterialTheme.typography.bodyMedium)
             }
         }
     }

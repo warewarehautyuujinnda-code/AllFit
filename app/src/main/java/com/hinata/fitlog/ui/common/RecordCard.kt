@@ -28,12 +28,13 @@ import com.hinata.fitlog.ui.theme.EspressoCard
  * 4種別の履歴で共通に使う。削除は取り消せないため、押し間違い対策に確認を挟む。
  *
  * @param summary ダイアログに出す「何を消すのか」の1行説明
+ * @param onDelete 削除するとき。null なら削除ボタンを出さない（Google Health の写しなど、FitLog では消せない記録）
  * @param content カード左側に表示する記録の中身
  */
 @Composable
 fun RecordCard(
     summary: String,
-    onDelete: () -> Unit,
+    onDelete: (() -> Unit)?,
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
@@ -46,22 +47,25 @@ fun RecordCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                // 削除ボタンが無いときは、右の余白を左とそろえる
+                .padding(start = 16.dp, end = if (onDelete != null) 4.dp else 16.dp, top = 4.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             // 記録の中身が伸び縮みし、削除ボタンは常に右端の固定幅を保つ
             Box(modifier = Modifier.weight(1f)) { content() }
-            IconButton(onClick = { showConfirm = true }) {
-                Icon(
-                    Icons.Outlined.DeleteOutline,
-                    contentDescription = "この記録を削除",
-                    tint = MaterialTheme.colorScheme.error,
-                )
+            if (onDelete != null) {
+                IconButton(onClick = { showConfirm = true }) {
+                    Icon(
+                        Icons.Outlined.DeleteOutline,
+                        contentDescription = "この記録を削除",
+                        tint = MaterialTheme.colorScheme.error,
+                    )
+                }
             }
         }
     }
 
-    if (showConfirm) {
+    if (showConfirm && onDelete != null) {
         AlertDialog(
             onDismissRequest = { showConfirm = false },
             title = { Text("記録を削除しますか？") },

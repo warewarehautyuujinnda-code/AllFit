@@ -18,16 +18,21 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.hinata.fitlog.data.entity.RunningEntity
+import com.hinata.fitlog.domain.RunHistory
 
-/** 記録一覧。メイン画面右上の「記録」ボタンから開く */
+/**
+ * 記録一覧。メイン画面右上の「記録」ボタンから開く。
+ * Google Health のラン（Fitbit Air の記録）も並べる。それらは FitLog からは消せないので削除ボタンを出さない。
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RunningListScreen(
-    items: List<RunningEntity>,
+    history: RunHistory,
     onBack: () -> Unit,
     onOpenDetail: (RunningEntity) -> Unit,
     onDelete: (RunningEntity) -> Unit,
 ) {
+    val items = history.records
     Scaffold(
         topBar = {
             TopAppBar(
@@ -57,11 +62,19 @@ fun RunningListScreen(
                 items(items, key = { it.id }) { item ->
                     RunningRow(
                         item = item,
-                        onDelete = { onDelete(item) },
+                        onDelete = if (history.isFromGoogleHealth(item)) null else ({ onDelete(item) }),
                         onClick = { onOpenDetail(item) },
+                        sourceNote = runSourceNote(history, item),
                     )
                 }
             }
         }
     }
+}
+
+/** 一覧の行に添える「どこの記録か」。FitLog だけの記録なら null */
+fun runSourceNote(history: RunHistory, item: RunningEntity): String? = when {
+    history.isFromGoogleHealth(item) -> "Google Health"
+    item.id in history.linked -> "Google Health にも記録あり"
+    else -> null
 }

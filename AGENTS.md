@@ -60,6 +60,16 @@
   判定の中身はラズパイの `judge.py` / `judge_config.py` で決まり、アプリは出すだけ。数字の調整はラズパイ側で行う。
   最後に取れた判定は `ServerSyncStore` に保存して家の外でも出す。ラズパイの判定の写しで記録ではないので、書き出しJSONには入れない。
   返事の形を変えたら、ラズパイ側の `schema_version` と `JudgmentRules.SUPPORTED_SCHEMA` を合わせて上げる。
+- Google Health の食事（カロリー・PFC）と運動（ラン）は、ラズパイが Google Health API で取り込んでいる。
+  FitLog はラズパイの `GET /api/google-health`（合言葉は同じ `X-FitLog-Token`、fitlog-server v9 から）でその写しを受け取り、
+  ホームの摂取カロリー・食事タブ・ランニングタブ・今週のラン目標に出す（Issue #117）。
+  - アプリを開いたときと「更新」で「送る → Google Health の写しを取る → 今日のおすすめを取る」の順で動く（`FitLogApp.refreshFromServer`）。
+    取るときは `refresh=1` を付け、ラズパイにその場で直近の分を Google Health から取り直してもらう（cron の3時間おきを待たない）。
+  - 写しは `GoogleHealthStore`（ファイル）に保存して家の外でも出す。正は Google Health なので Room には載せず、
+    書き出しJSONにも入れない。FitLog からは消せない（Google Health で消すと、次の更新で消える）。
+  - 食事は手入力と Google Health を足す。ランは Fitbit Air が FitLog の GPS 計測と同じランも記録するので、
+    同じ日で時間が重なるか距離がほぼ同じものは1回として数える（`runHistoryOf`）。
+  - 返事の形を変えたら、ラズパイ側の `schema_version` と `GoogleHealthRules.SUPPORTED_SCHEMA` を合わせて上げる。
 - ラズパイはインターネットに公開しない。暗号化なしの http を許可するのは
   `res/xml/network_security_config.xml` に書いたラズパイの IP アドレスだけ。
 

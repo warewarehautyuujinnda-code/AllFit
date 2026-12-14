@@ -35,11 +35,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.hinata.fitlog.data.GoogleHealthExercise
 import com.hinata.fitlog.data.entity.RunningEntity
 import com.hinata.fitlog.data.entity.RunningPointEntity
 import com.hinata.fitlog.data.entity.RunningSplitEntity
 import com.hinata.fitlog.domain.formatAmount
 import com.hinata.fitlog.domain.formatPace
+import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
 /**
@@ -58,6 +60,7 @@ fun RunningDetailScreen(
     onBack: () -> Unit,
     onDelete: () -> Unit,
     onSaveMemo: (String) -> Unit,
+    linkedGoogleHealth: GoogleHealthExercise? = null,
 ) {
     var showConfirm by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
@@ -101,6 +104,21 @@ fun RunningDetailScreen(
                 SummaryStat(
                     label = "平均ペース",
                     value = formatPace(item.dist, item.min)?.let { "$it /km" } ?: "—",
+                )
+            }
+
+            // Fitbit Air も同じランを Google Health に記録していれば、FitLog に無い値（消費カロリー・心拍）を添える
+            linkedGoogleHealth?.let { gh ->
+                val values = listOfNotNull(
+                    gh.kcal?.let { "消費 ${it.roundToInt()} kcal" },
+                    gh.avgHr?.let { "平均心拍 $it bpm" },
+                    gh.distanceKm?.let { "距離 ${formatAmount(it)} km" },
+                )
+                Text(
+                    "Google Health にも記録あり" + if (values.isEmpty()) "" else "：" + values.joinToString("・"),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 12.dp),
                 )
             }
 

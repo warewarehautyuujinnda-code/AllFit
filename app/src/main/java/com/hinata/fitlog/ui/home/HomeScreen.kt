@@ -24,6 +24,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.hinata.fitlog.domain.HomeSummary
 import com.hinata.fitlog.domain.WeeklyGoalSummary
 import com.hinata.fitlog.domain.formatAmount
+import com.hinata.fitlog.domain.mealSourceLabel
 import com.hinata.fitlog.domain.weightGoalDifferenceLabel
 import com.hinata.fitlog.ui.common.DateUtil
 import com.hinata.fitlog.ui.theme.EspressoCard
@@ -159,7 +160,8 @@ private fun SummaryGrid(summary: HomeSummary) {
             label = "摂取カロリー",
             value = summary.intakeKcal.toString(),
             unit = "kcal",
-            note = "今日の食事",
+            // 0 kcal のときに「食べていないのか、取れていないのか」が分かるよう、どこから来た何件かを添える
+            note = mealSourceLabel(summary.manualMealCount, summary.googleHealthMealCount),
             modifier = Modifier.weight(1f),
         )
     }
