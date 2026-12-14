@@ -11,6 +11,7 @@ import com.hinata.fitlog.domain.TrendPeriod
 import com.hinata.fitlog.domain.WeightTrend
 import com.hinata.fitlog.domain.WeeklyGoalSummary
 import com.hinata.fitlog.domain.homeSummaryOf
+import com.hinata.fitlog.domain.runHistoryOf
 import com.hinata.fitlog.domain.weightTrendOf
 import com.hinata.fitlog.domain.runningDistanceOf
 import com.hinata.fitlog.domain.strengthProgressOf
@@ -19,14 +20,12 @@ import com.hinata.fitlog.domain.weeklyPlanFor
 import com.hinata.fitlog.ui.common.DateUtil
 import com.hinata.fitlog.ui.common.currentDateFlow
 import java.time.LocalDate
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.launch
 
 /**
  * ホーム画面（FR-06〜07）。当日サマリーと体重推移グラフの購読を担う。
@@ -37,13 +36,16 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     private val weights = db.weightDao().observeAll()
     private val meals = db.mealDao().observeAll()
 
+    /** ラズパイから取った Google Health の食事・運動の写し（まだ無ければ null） */
+    private val googleHealth = (app as FitLogApp).googleHealthData
+
     /**
-     * 当日サマリー（FR-06）。
+     * 当日サマリー（FR-06）。摂取カロリーは、FitLog で手入力した食事と Google Health の食事を合わせたもの。
      * 「今日」は購読時ではなく集計のたびに評価するので、日付をまたいでも次の更新で正しくなる。
      */
     val summary: StateFlow<HomeSummary> =
-        combine(weights, meals) { w, m ->
-            homeSummaryOf(w, m, DateUtil.today())
+        combine(weights, meals, googleHealth) { w, m, gh ->
+            homeSummaryOf(w, m, DateUtil.today(), gh?.nutrition.orEmpty())
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeSummary())
 
     /** 体重推移グラフ（FR-07）の表示期間。既定は3ヶ月 */
@@ -65,7 +67,10 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
 
     private val planRepository = (app as FitLogApp).planRepository
     private val strengthRecords = db.strengthDao().observeAll()
-    private val runningRecords = db.runningDao().observeAll()
+    /** FitLog のランと、Google Health にだけあるラン（同じランは1回として数える） */
+    private val runningRecords = combine(db.runningDao().observeAll(), googleHealth) { local, gh ->
+        runHistoryOf(local, gh?.exercise.orEmpty()).records
+    }
     private val currentDate = currentDateFlow()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LocalDate.now())
 
@@ -96,18 +101,16 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), WeeklyGoalSummary())
 
     private val serverSyncStore = (app as FitLogApp).serverSyncStore
-    private val serverSync = (app as FitLogApp).serverSync
-    private val refreshing = MutableStateFlow(false)
 
     /**
-     * ラズパイの「今日のおすすめ」。取ってくるのはアプリを開いたとき（FitLogApp）と「更新」を押したとき。
+     * ラズパイの「今日のおすすめ」。取ってくるのはアプリを開いたときと「更新」を押したとき（FitLogApp.refreshFromServer）。
      * 家の外では、最後に取れた判定を出す（今日の判定でなければ、カードでそう分かるようにする）。
      */
     val todayRecommendation: StateFlow<TodayRecommendationUi> = combine(
         serverSyncStore.settings,
         serverSyncStore.judgment,
         serverSyncStore.judgmentMessage,
-        refreshing,
+        (app as FitLogApp).serverRefreshing,
         currentDate,
     ) { settings, cached, message, isRefreshing, date ->
         JudgmentRules.uiStateOf(
@@ -119,21 +122,8 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TodayRecommendationUi())
 
-    /** 「更新」ボタン。記録を送ってから（変わっていれば）、今日のおすすめを取り直す */
+    /** 「更新」ボタン。記録を送ってから（変わっていれば）、Google Health の写しと今日のおすすめを取り直す */
     fun refreshRecommendation() {
-        if (refreshing.value) return
-        viewModelScope.launch {
-            refreshing.value = true
-            try {
-                serverSync.sync(manual = false)
-                serverSync.fetchJudgment(manual = true)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                serverSyncStore.recordJudgmentFailure("更新できませんでした（${e.message ?: e::class.simpleName}）")
-            } finally {
-                refreshing.value = false
-            }
-        }
+        getApplication<FitLogApp>().refreshFromServer(manual = true)
     }
 }

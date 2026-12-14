@@ -20,10 +20,10 @@ class MainActivity : ComponentActivity() {
 
     // 画面を開いたとき・閉じたときに、記録の写しを自宅のラズパイへ送る。
     // 実際に送るのは Wi-Fi につながっていて、前回から記録が変わっているときだけ（ServerSync）。
-    // 開いたときは、送ったあとにホームに出す「今日のおすすめ」も取ってくる。
+    // 開いたときは、送ったあとに Google Health の食事・運動の写しと「今日のおすすめ」も取ってくる。
     override fun onStart() {
         super.onStart()
-        (application as FitLogApp).syncAndFetchJudgmentInBackground()
+        (application as FitLogApp).refreshFromServer(manual = false)
     }
 
     override fun onStop() {

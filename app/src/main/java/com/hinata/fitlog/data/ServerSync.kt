@@ -18,6 +18,7 @@ import kotlinx.serialization.json.jsonPrimitive
 
 /**
  * 体重・筋トレの記録の「写し」を、自宅のラズパイ（FitLog サーバー）へ送る。
+ * あわせて、ラズパイから「今日のおすすめ」と Google Health の食事・運動の写しを取ってくる。
  *
  * - 端末の記録はそのまま残る。送れなくてもアプリの動作は何も変わらない。
  * - 毎回すべての記録（体重・筋トレ・セット・種目）を送る。サーバーは受け取るたびに丸ごと
@@ -30,6 +31,7 @@ class ServerSync(
     private val context: Context,
     private val repository: FitLogRepository,
     private val store: ServerSyncStore,
+    private val googleHealthStore: GoogleHealthStore,
 ) {
     /** 画面を開いた・閉じたが続いても、送信が重ならないようにする */
     private val mutex = Mutex()
@@ -125,6 +127,73 @@ class ServerSync(
         }
     }
 
+    /**
+     * ラズパイから Google Health の食事・運動の写しを取ってきて、端末に保存する。
+     * 頼むときは「直近の分を Google Health から取り直してから返して」と添える（refresh=1）。
+     * ラズパイは3時間おきにしか取りに行かないので、こうしないと記録したばかりの食事が出ない。
+     * 取れなかったときは前に取れた写しをそのまま残す（家の外では、それを出し続ける）。
+     * @param manual 「更新」を押したときなら true。Wi-Fi かどうかに関係なく取りに行く
+     * @return 結果の文言
+     */
+    suspend fun fetchGoogleHealth(manual: Boolean): String = withContext(Dispatchers.IO) {
+        mutex.withLock {
+            val settings = store.settings.value
+            val base = ServerSyncRules.normalizeBase(settings.baseUrl)
+            if (base == null || settings.token.isBlank()) {
+                return@withLock "送り先と合言葉が設定されていません"
+            }
+            if (!manual && !isOnWifi()) {
+                return@withLock "Wi-Fi ではないので取りに行きませんでした"
+            }
+            try {
+                val (code, body) = get(
+                    GoogleHealthRules.url(base, refresh = true),
+                    settings.token,
+                    readTimeoutMs = GOOGLE_HEALTH_READ_TIMEOUT_MS,
+                )
+                if (code in 200..299) {
+                    GoogleHealthRules.parse(body).fold(
+                        onSuccess = { response ->
+                            // 取り直しに失敗しても、ラズパイにある分は取れている。失敗のときだけ一言残す
+                            val note = if (response.refreshFailed) {
+                                response.refreshMessage ?: "ラズパイが Google Health から取り直せませんでした（前に取れた分を出しています）"
+                            } else {
+                                null
+                            }
+                            googleHealthStore.save(
+                                CachedGoogleHealth(
+                                    server = base,
+                                    fetchedAt = OffsetDateTime.now().toString(),
+                                    data = response.data,
+                                ),
+                                message = note,
+                            )
+                            note ?: "Google Health の食事・ランを更新しました"
+                        },
+                        onFailure = { e ->
+                            val text = e.message ?: "Google Health の記録の形が読めませんでした"
+                            googleHealthStore.recordMessage(text)
+                            text
+                        },
+                    )
+                } else {
+                    val text = when (code) {
+                        // サーバーが古い（v8 以前）と、この口がまだ無い
+                        404 -> "ラズパイが Google Health の受け渡しに対応していません（fitlog-server を v9 にしてください）"
+                        else -> "Google Health の記録を取れませんでした（HTTP $code）" +
+                            (JudgmentRules.messageOf(body)?.let { ": $it" } ?: "")
+                    }
+                    googleHealthStore.recordMessage(text)
+                    text
+                }
+            } catch (e: IOException) {
+                val text = "ラズパイにつながりませんでした（家の Wi-Fi で開くと更新されます）"
+                googleHealthStore.recordMessage(text)
+                text
+            }
+        }
+    }
+
     private fun isOnWifi(): Boolean {
         val cm = context.getSystemService(ConnectivityManager::class.java) ?: return false
         val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
@@ -152,12 +221,12 @@ class ServerSync(
     }
 
     /** GET して、(HTTPの番号, 返ってきた本文) を返す */
-    private fun get(url: String, token: String): Pair<Int, String> {
+    private fun get(url: String, token: String, readTimeoutMs: Int = READ_TIMEOUT_MS): Pair<Int, String> {
         val conn = URL(url).openConnection() as HttpURLConnection
         try {
             conn.requestMethod = "GET"
             conn.connectTimeout = CONNECT_TIMEOUT_MS
-            conn.readTimeout = READ_TIMEOUT_MS
+            conn.readTimeout = readTimeoutMs
             conn.setRequestProperty("Accept", "application/json")
             conn.setRequestProperty("X-FitLog-Token", token)
             val code = conn.responseCode
@@ -178,5 +247,11 @@ class ServerSync(
         /** 家の外ではすぐあきらめるよう、つなぐまでの待ち時間は短くする */
         const val CONNECT_TIMEOUT_MS = 3_000
         const val READ_TIMEOUT_MS = 20_000
+
+        /**
+         * Google Health の写しは、ラズパイがその場で Google Health から取り直してから返すので長めに待つ。
+         * ふだんは数秒だが、Google が混んでいるとラズパイ側のやり直しで40〜50秒かかることがある。
+         */
+        const val GOOGLE_HEALTH_READ_TIMEOUT_MS = 60_000
     }
 }

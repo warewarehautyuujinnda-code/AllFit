@@ -46,6 +46,7 @@ import com.hinata.fitlog.running.RunTrackState
 import com.hinata.fitlog.running.RunTrackingController
 import com.hinata.fitlog.running.hasTrackingPermissions
 import com.hinata.fitlog.running.trackingPermissions
+import com.hinata.fitlog.ui.common.GoogleHealthStatusLine
 import com.hinata.fitlog.ui.theme.EspressoCard
 import com.hinata.fitlog.ui.theme.EspressoScreenHeader
 import java.time.LocalDate
@@ -89,6 +90,7 @@ fun RunningScreen(viewModel: RunningViewModel = viewModel()) {
         mutableStateOf<RunningRoute>(RunningRoute.Main)
     }
     val items by viewModel.items.collectAsState()
+    val history by viewModel.history.collectAsState()
 
     BackHandler(enabled = route != RunningRoute.Main) {
         route = if (route is RunningRoute.Detail) RunningRoute.List else RunningRoute.Main
@@ -108,7 +110,7 @@ fun RunningScreen(viewModel: RunningViewModel = viewModel()) {
         )
 
         RunningRoute.List -> RunningListScreen(
-            items = items,
+            history = history,
             onBack = { route = RunningRoute.Main },
             onOpenDetail = { item -> route = RunningRoute.Detail(item.id) },
             onDelete = { viewModel.delete(it) },
@@ -117,7 +119,15 @@ fun RunningScreen(viewModel: RunningViewModel = viewModel()) {
         is RunningRoute.Detail -> {
             // 常に最新の記録を表示するため id で引き直す（DB 読み込み待ちの瞬間は描画しない）
             val item = items.firstOrNull { it.id == current.runId }
-            if (item != null) {
+            val googleHealthRun = item?.let { history.fromGoogleHealth[it.id] }
+            if (item != null && googleHealthRun != null) {
+                // Google Health にだけあるラン。FitLog では消せない・メモも書けない
+                GoogleHealthRunDetailScreen(
+                    run = googleHealthRun,
+                    record = item,
+                    onBack = { route = RunningRoute.List },
+                )
+            } else if (item != null) {
                 val splits by remember(item.id) { viewModel.splitsFor(item.id) }
                     .collectAsState(initial = emptyList())
                 val points by remember(item.id) { viewModel.pointsFor(item.id) }
@@ -132,6 +142,7 @@ fun RunningScreen(viewModel: RunningViewModel = viewModel()) {
                         route = RunningRoute.List
                     },
                     onSaveMemo = { memo -> viewModel.saveMemo(item, memo) },
+                    linkedGoogleHealth = history.linked[item.id],
                 )
             }
         }
@@ -153,6 +164,8 @@ private fun RunningMainScreen(
     val monthlyTotalKm by viewModel.monthlyTotalKm.collectAsState()
     val trackState by viewModel.trackState.collectAsState()
     val weeklyProgress by viewModel.weeklyRunningProgress.collectAsState()
+    val history by viewModel.history.collectAsState()
+    val googleHealthStatus by viewModel.googleHealthStatus.collectAsState()
 
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -249,12 +262,20 @@ private fun RunningMainScreen(
                     items.take(RECENT_COUNT).forEach { item ->
                         RunningRow(
                             item = item,
-                            onDelete = { viewModel.delete(item) },
+                            onDelete = if (history.isFromGoogleHealth(item)) null else ({ viewModel.delete(item) }),
                             onClick = { onOpenDetail(item) },
+                            sourceNote = runSourceNote(history, item),
                         )
                     }
                 }
             }
+
+            // Fitbit Air のラン（Google Health）がいつ時点のものか。家の外では最後に取れた時点のまま
+            GoogleHealthStatusLine(
+                status = googleHealthStatus,
+                onRefresh = viewModel::refreshGoogleHealth,
+                modifier = Modifier.padding(top = 8.dp),
+            )
         }
     }
 }

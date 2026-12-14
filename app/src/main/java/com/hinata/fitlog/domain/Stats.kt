@@ -1,5 +1,6 @@
 package com.hinata.fitlog.domain
 
+import com.hinata.fitlog.data.GoogleHealthMeal
 import com.hinata.fitlog.data.entity.MealEntity
 import com.hinata.fitlog.data.entity.WeightEntity
 import java.time.LocalDate
@@ -17,8 +18,12 @@ import kotlin.math.roundToInt
 data class HomeSummary(
     /** 直近の体重記録。1件もなければ null */
     val latestWeight: WeightEntity? = null,
-    /** 当日の摂取カロリー（食事の合計） */
+    /** 当日の摂取カロリー（FitLog で手入力した食事 + Google Health の食事の合計） */
     val intakeKcal: Int = 0,
+    /** 当日の食事のうち、FitLog で手入力したものの件数 */
+    val manualMealCount: Int = 0,
+    /** 当日の食事のうち、Google Health から取ったものの件数 */
+    val googleHealthMealCount: Int = 0,
 )
 
 /** 体重推移グラフ（FR-07）に渡す、直近30件を古い順に並べたデータ */
@@ -48,6 +53,10 @@ data class MealTotals(
     val protein: Double = 0.0,
     val fat: Double = 0.0,
     val carbs: Double = 0.0,
+    /** FitLog で手入力した食事の件数 */
+    val manualCount: Int = 0,
+    /** Google Health から取った食事の件数 */
+    val googleHealthCount: Int = 0,
 )
 
 /**
@@ -55,16 +64,22 @@ data class MealTotals(
  *
  * @param weights 日付降順の体重記録。先頭が最新体重になる
  * @param today 集計する日（yyyy-MM-dd）
+ * @param googleHealthMeals ラズパイから取った Google Health の食事。手入力の食事と合わせて足す
  */
 fun homeSummaryOf(
     weights: List<WeightEntity>,
     meals: List<MealEntity>,
     today: String,
-): HomeSummary = HomeSummary(
-    latestWeight = weights.firstOrNull(),
-    // 未入力の kcal は 0 として足す。合計なので「未入力＝加算なし」で意味が通る
-    intakeKcal = meals.filter { it.date == today }.sumOf { it.kcal ?: 0 },
-)
+    googleHealthMeals: List<GoogleHealthMeal> = emptyList(),
+): HomeSummary {
+    val totals = mealTotalsOf(meals, today, googleHealthMeals)
+    return HomeSummary(
+        latestWeight = weights.firstOrNull(),
+        intakeKcal = totals.kcal,
+        manualMealCount = totals.manualCount,
+        googleHealthMealCount = totals.googleHealthCount,
+    )
+}
 
 /**
  * 体重推移（FR-07）を組み立てる。
@@ -110,14 +125,24 @@ private fun <T> downsampleEvenly(items: List<T>, max: Int): List<T> {
 
 /**
  * 指定日の食事の合計（FR-10）を求める。
+ * FitLog で手入力した食事と、Google Health の食事（ラズパイの写し）を合わせて足す。
  * 未入力（null）の項目は合計に含めない。すべて未入力なら 0 になる。
  */
-fun mealTotalsOf(meals: List<MealEntity>, date: String): MealTotals {
+fun mealTotalsOf(
+    meals: List<MealEntity>,
+    date: String,
+    googleHealthMeals: List<GoogleHealthMeal> = emptyList(),
+): MealTotals {
     val ofDay = meals.filter { it.date == date }
+    val ghOfDay = googleHealthMeals.filter { it.date == date }
+    // Google Health のカロリーは小数で来るので、手入力と足してから丸める
+    val kcal = ofDay.sumOf { (it.kcal ?: 0).toDouble() } + ghOfDay.sumOf { it.kcal ?: 0.0 }
     return MealTotals(
-        kcal = ofDay.sumOf { it.kcal ?: 0 },
-        protein = ofDay.sumOf { it.p ?: 0.0 },
-        fat = ofDay.sumOf { it.f ?: 0.0 },
-        carbs = ofDay.sumOf { it.c ?: 0.0 },
+        kcal = kcal.roundToInt(),
+        protein = ofDay.sumOf { it.p ?: 0.0 } + ghOfDay.sumOf { it.proteinG ?: 0.0 },
+        fat = ofDay.sumOf { it.f ?: 0.0 } + ghOfDay.sumOf { it.fatG ?: 0.0 },
+        carbs = ofDay.sumOf { it.c ?: 0.0 } + ghOfDay.sumOf { it.carbG ?: 0.0 },
+        manualCount = ofDay.size,
+        googleHealthCount = ghOfDay.size,
     )
 }

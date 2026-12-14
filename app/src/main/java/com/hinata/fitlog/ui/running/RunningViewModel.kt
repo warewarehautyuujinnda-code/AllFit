@@ -4,11 +4,15 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.hinata.fitlog.FitLogApp
+import com.hinata.fitlog.data.GoogleHealthRules
+import com.hinata.fitlog.data.GoogleHealthStatusUi
 import com.hinata.fitlog.data.entity.RunningEntity
 import com.hinata.fitlog.data.entity.RunningPointEntity
 import com.hinata.fitlog.data.entity.RunningSplitEntity
 import com.hinata.fitlog.data.entity.WeeklyPlanEntity
 import com.hinata.fitlog.data.isoNow
+import com.hinata.fitlog.domain.GOOGLE_HEALTH_RUN_ID_PREFIX
+import com.hinata.fitlog.domain.RunHistory
 import com.hinata.fitlog.domain.RunningMetric
 import com.hinata.fitlog.domain.RunningTrend
 import com.hinata.fitlog.domain.RunningTrendPeriod
@@ -16,6 +20,7 @@ import com.hinata.fitlog.domain.WeeklyRunningProgress
 import com.hinata.fitlog.domain.monthlyTotalDistance
 import com.hinata.fitlog.domain.parseOptionalDouble
 import com.hinata.fitlog.domain.parseRequiredDouble
+import com.hinata.fitlog.domain.runHistoryOf
 import com.hinata.fitlog.domain.runningDistanceOf
 import com.hinata.fitlog.domain.runningTrendOf
 import com.hinata.fitlog.domain.weekStartOf
@@ -36,14 +41,39 @@ import kotlinx.coroutines.launch
 
 /**
  * ランニングの記録。GPS計測（[RunTracker]）と手入力の両方の保存・一覧の取得を担う。
+ *
+ * 一覧・週カレンダー・グラフ・今月の距離・今週の残り目標には、ラズパイから取った Google Health のラン
+ * （Fitbit Air の記録）も入れる。FitLog で記録したのと同じランは1回として数える（[runHistoryOf]）。
  */
 class RunningViewModel(app: Application) : AndroidViewModel(app) {
-    private val repository = (app as FitLogApp).runningRepository
-    private val planRepository = (app as FitLogApp).planRepository
+    private val fitLogApp = app as FitLogApp
+    private val repository = fitLogApp.runningRepository
+    private val planRepository = fitLogApp.planRepository
 
-    /** 保存済みの記録（日付降順）。DBの変更に追従する */
-    val items: StateFlow<List<RunningEntity>> = repository.observeAll()
+    /** FitLog の記録と Google Health のランを合わせたもの。DBの変更・Google Health の更新に追従する */
+    val history: StateFlow<RunHistory> = combine(repository.observeAll(), fitLogApp.googleHealthData) { local, gh ->
+        runHistoryOf(local, gh?.exercise.orEmpty())
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), RunHistory())
+
+    /** すべてのラン（日付降順）。Google Health にだけあるランも入る */
+    val items: StateFlow<List<RunningEntity>> = history
+        .map { it.records }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** Google Health の写しがいつ時点のものか */
+    val googleHealthStatus: StateFlow<GoogleHealthStatusUi> = combine(
+        fitLogApp.serverSyncStore.settings,
+        fitLogApp.googleHealthStore.cache,
+        fitLogApp.serverRefreshing,
+        fitLogApp.googleHealthStore.message,
+    ) { settings, cache, refreshing, message ->
+        GoogleHealthRules.statusOf(settings, cache, refreshing, message)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), GoogleHealthStatusUi())
+
+    /** 「更新」。ラズパイに Google Health から取り直してもらってから受け取る */
+    fun refreshGoogleHealth() {
+        fitLogApp.refreshFromServer(manual = true)
+    }
 
     private val currentDate = currentDateFlow()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LocalDate.now())
@@ -132,8 +162,12 @@ class RunningViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { repository.updateMemo(item.id, memoText) }
     }
 
-    /** 記録を削除する。GPS内訳があれば一緒に削除する */
+    /**
+     * 記録を削除する。GPS内訳があれば一緒に削除する。
+     * Google Health のランはラズパイの写しなので、ここでは消さない（Google Health で消す）。
+     */
     fun delete(item: RunningEntity) {
+        if (item.id.startsWith(GOOGLE_HEALTH_RUN_ID_PREFIX)) return
         viewModelScope.launch { repository.deleteRun(item.id) }
     }
 }
