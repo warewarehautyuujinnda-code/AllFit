@@ -21,6 +21,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.hinata.fitlog.data.ExerciseAdvice
 import com.hinata.fitlog.domain.HomeSummary
 import com.hinata.fitlog.domain.WeeklyGoalSummary
 import com.hinata.fitlog.domain.formatAmount
@@ -34,9 +35,14 @@ import com.hinata.fitlog.ui.theme.EspressoScreenHeader
 
 /**
  * ホーム画面。今日のおすすめ（ラズパイの判定）・当日サマリー（FR-06）・体重推移グラフ（FR-07）。
+ *
+ * @param onRecordExercise 今日のおすすめの筋トレ種目をタップしたとき（筋トレタブの記録画面を開く）
  */
 @Composable
-fun HomeScreen(viewModel: HomeViewModel = viewModel()) {
+fun HomeScreen(
+    onRecordExercise: (ExerciseAdvice) -> Unit = {},
+    viewModel: HomeViewModel = viewModel(),
+) {
     val summary by viewModel.summary.collectAsState()
     val trend by viewModel.weightTrend.collectAsState()
     val period by viewModel.weightTrendPeriod.collectAsState()
@@ -61,6 +67,7 @@ fun HomeScreen(viewModel: HomeViewModel = viewModel()) {
             TodayRecommendationSection(
                 ui = recommendation,
                 onRefresh = viewModel::refreshRecommendation,
+                onExerciseClick = onRecordExercise,
             )
         }
 

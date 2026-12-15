@@ -63,8 +63,10 @@ data class ExerciseAdvice(
     val exercise: String,
     /** 重さを上げる / 据え置き / 回数を伸ばす / 下げる / 初回 */
     val action: String = "",
-    /** 例: 52.5kg × 6〜12回 */
+    /** 例: 52.5kg × 6〜12回 / 45kg × 12/11/10回（セットごとの回数） */
     val target: String = "",
+    /** 今日のセット数（例: 3）。ホームからタップして記録画面を開くとき、この数だけセットの行を作る */
+    val sets: Int? = null,
     /** 目安の RPE（例: 7〜9） */
     val rpe: String = "",
     /** 前回の記録（例: 50kg × 12/12/12回（最後 RPE 8）） */

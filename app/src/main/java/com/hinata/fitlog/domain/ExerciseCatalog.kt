@@ -129,6 +129,22 @@ fun exercisePartOf(exercise: ExerciseEntity): BodyPart? =
     BodyPart.fromId(exercise.part) ?: presetPartOf(exercise.name)
 
 /**
+ * 種目名しか分かっていないとき（ホームの「今日のおすすめ」から記録画面を開くときなど）の部位。
+ * 種目の定義 → いちばん新しい記録（[records] は日付の新しい順）→ プリセット の順に引く。
+ * どれでも決まらなければ null（＝その他）。
+ */
+fun partOfExerciseName(
+    ex: String,
+    exercises: List<ExerciseEntity>,
+    records: List<StrengthRecordWithSets>,
+): BodyPart? {
+    val name = ex.trim()
+    val defined = exercises.firstOrNull { it.name.trim() == name }?.let { BodyPart.fromId(it.part) }
+    val recorded = records.firstOrNull { it.record.ex.trim() == name }?.let { BodyPart.fromId(it.record.part) }
+    return defined ?: recorded ?: presetPartOf(name)
+}
+
+/**
  * 種目名の入力チェック。問題があれば画面に出す文言を返す（問題なければ null）。
  *
  * 種目名は記録と種目の定義を結ぶキーなので、ほかの種目と同じ名前は付けられない。

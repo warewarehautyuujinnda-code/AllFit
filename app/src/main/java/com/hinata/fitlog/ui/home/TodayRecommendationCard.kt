@@ -2,6 +2,7 @@ package com.hinata.fitlog.ui.home
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,13 +12,17 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -33,11 +38,14 @@ import com.hinata.fitlog.ui.theme.EspressoNestedPanel
 /**
  * ホーム画面の「今日のおすすめ」。ラズパイの judge.py が毎朝出す判定（コンディション・今日の筋トレ・ラン）を出す。
  * 判定の中身はラズパイ側で決まり、ここでは出すだけ（数字の調整はラズパイの judge_config.py）。
+ *
+ * @param onExerciseClick 筋トレのおすすめ種目をタップしたとき。その種目の記録画面を、おすすめを入れた状態で開く
  */
 @Composable
 fun TodayRecommendationSection(
     ui: TodayRecommendationUi,
     onRefresh: () -> Unit,
+    onExerciseClick: (ExerciseAdvice) -> Unit = {},
 ) {
     val judgment = ui.judgment
     when {
@@ -81,7 +89,7 @@ fun TodayRecommendationSection(
                 )
             }
         }
-        else -> RecommendationCard(judgment, ui, onRefresh)
+        else -> RecommendationCard(judgment, ui, onRefresh, onExerciseClick)
     }
 }
 
@@ -90,6 +98,7 @@ private fun RecommendationCard(
     j: TodayJudgment,
     ui: TodayRecommendationUi,
     onRefresh: () -> Unit,
+    onExerciseClick: (ExerciseAdvice) -> Unit,
 ) {
     EspressoCard(modifier = Modifier.fillMaxWidth()) {
         Column(
@@ -154,7 +163,7 @@ private fun RecommendationCard(
                                 color = EspressoColors.Hairline,
                             )
                         }
-                        ExerciseRow(advice)
+                        ExerciseRow(advice, onClick = { onExerciseClick(advice) })
                     }
 
                     HorizontalDivider(
@@ -193,11 +202,20 @@ private fun RecommendationCard(
     }
 }
 
-/** 種目ごとの今日の目標。例: ラットプルダウン [↑ 重さを上げる] / 52.5kg × 6〜12回 RPE 7〜9 / 前回… */
+/**
+ * 種目ごとの今日の目標。例: ラットプルダウン [↑ 重さを上げる] › / 52.5kg × 6〜12回 RPE 7〜9 / 前回…
+ * 行全体をタップすると、その種目の記録画面がおすすめを入れた状態で開く（右端の › がそのしるし）。
+ */
 @Composable
-private fun ExerciseRow(e: ExerciseAdvice) {
+private fun ExerciseRow(e: ExerciseAdvice, onClick: () -> Unit) {
     val highlight = e.action == "重さを上げる" || e.action == "回数を伸ばす"
-    Column(modifier = Modifier.padding(vertical = 3.dp)) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(8.dp))
+            .clickable(onClickLabel = "記録画面を開く", onClick = onClick)
+            .padding(vertical = 3.dp),
+    ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 e.exercise,
@@ -221,6 +239,15 @@ private fun ExerciseRow(e: ExerciseAdvice) {
                         shape = RoundedCornerShape(50),
                     )
                     .padding(horizontal = 9.dp, vertical = 3.dp),
+            )
+            Icon(
+                Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                // 読み上げでは行の「記録画面を開く」で伝わるので、矢印自体は読ませない
+                contentDescription = null,
+                tint = EspressoColors.StoneMutedText,
+                modifier = Modifier
+                    .padding(start = 2.dp)
+                    .size(20.dp),
             )
         }
         Text(

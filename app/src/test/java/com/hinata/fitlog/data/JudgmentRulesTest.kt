@@ -132,6 +132,8 @@ class JudgmentRulesTest {
         assertEquals("今日は 背中・二頭（控えめ）", j.strength.message)
         assertEquals("ラットプルダウン", j.strength.exercises[0].exercise)
         assertEquals("50kg × 12回", j.strength.exercises[0].target)
+        assertEquals(3, j.strength.exercises[0].sets)
+        assertEquals("45kg × 12/11/10回", j.strength.exercises[1].target)
         assertEquals("7〜8", j.strength.exercises[0].rpe)
         assertEquals("据え置き", j.strength.exercises[0].action)
         assertEquals("今日はランの予定はありません（今週1/2回）", j.run.message)

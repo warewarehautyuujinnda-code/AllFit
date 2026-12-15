@@ -36,6 +36,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.navigation.NavController
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -52,7 +53,9 @@ import com.hinata.fitlog.ui.meal.MealScreen
 import com.hinata.fitlog.ui.navigation.Destination
 import com.hinata.fitlog.ui.running.RunningScreen
 import com.hinata.fitlog.ui.settings.SettingsScreen
+import com.hinata.fitlog.ui.strength.StrengthInputRequest
 import com.hinata.fitlog.ui.strength.StrengthScreen
+import com.hinata.fitlog.ui.strength.strengthInputRequestOf
 import com.hinata.fitlog.ui.theme.EspressoColors
 import com.hinata.fitlog.ui.weight.WeightScreen
 import kotlinx.coroutines.launch
@@ -73,6 +76,21 @@ private fun Context.findActivity(): Activity {
 }
 
 /**
+ * 下部ナビゲーションのタブへ移る。ホームのおすすめから筋トレタブへ移るときも同じ動きにする
+ * （戻るボタンでホームに戻れ、タブを行き来しても各タブの入力途中の状態が残る）。
+ */
+private fun NavController.navigateToTab(dest: Destination) {
+    navigate(dest.route) {
+        // バックスタックが積み上がらないようホームまで戻す
+        popUpTo(Destination.HOME.route) {
+            saveState = true
+        }
+        launchSingleTop = true
+        restoreState = true
+    }
+}
+
+/**
  * アプリのルート。下部ナビゲーションで画面を切り替える。設定で非表示にしたタブは除外される
  * （ホームと設定は常に表示）。全画面共通のフィードバックボタンもここでオーバーレイ表示する。
  */
@@ -84,6 +102,10 @@ fun FitLogAppRoot() {
     val scope = rememberCoroutineScope()
     var captured by remember { mutableStateOf<ImageBitmap?>(null) }
     val visibleTabs by app.tabVisibilityStore.visibleTabs.collectAsState()
+
+    // ホームの「今日のおすすめ」から筋トレタブへ渡す頼み（この種目の記録画面を、おすすめを入れて開く）。
+    // ホームと筋トレタブは別の画面なので、ここで受け渡し、筋トレタブが受け取ったら消す
+    var strengthInputRequest by remember { mutableStateOf<StrengthInputRequest?>(null) }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         Scaffold(
@@ -108,16 +130,7 @@ fun FitLogAppRoot() {
                             } == true
                             NavigationBarItem(
                                 selected = selected,
-                                onClick = {
-                                    navController.navigate(dest.route) {
-                                        // バックスタックが積み上がらないようホームまで戻す
-                                        popUpTo(Destination.HOME.route) {
-                                            saveState = true
-                                        }
-                                        launchSingleTop = true
-                                        restoreState = true
-                                    }
-                                },
+                                onClick = { navController.navigateToTab(dest) },
                                 icon = { Icon(dest.icon, contentDescription = dest.label) },
                                 label = { Text(dest.label) },
                                 colors = NavigationBarItemDefaults.colors(
@@ -138,9 +151,21 @@ fun FitLogAppRoot() {
                 startDestination = Destination.HOME.route,
                 modifier = Modifier.padding(innerPadding),
             ) {
-                composable(Destination.HOME.route) { HomeScreen() }
+                composable(Destination.HOME.route) {
+                    HomeScreen(
+                        onRecordExercise = { advice ->
+                            strengthInputRequest = strengthInputRequestOf(advice)
+                            navController.navigateToTab(Destination.STRENGTH)
+                        },
+                    )
+                }
                 composable(Destination.WEIGHT.route) { WeightScreen() }
-                composable(Destination.STRENGTH.route) { StrengthScreen() }
+                composable(Destination.STRENGTH.route) {
+                    StrengthScreen(
+                        inputRequest = strengthInputRequest,
+                        onInputRequestHandled = { strengthInputRequest = null },
+                    )
+                }
                 composable(Destination.RUNNING.route) { RunningScreen() }
                 composable(Destination.MEAL.route) { MealScreen() }
                 composable(Destination.DATA.route) { DataScreen() }
