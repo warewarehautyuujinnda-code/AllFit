@@ -144,4 +144,30 @@ class ExerciseCatalogTest {
         )
         assertEquals(setOf("ベンチプレス"), hiddenExerciseNames(exercises))
     }
+
+    // ---- 種目名だけ分かっているときの部位（ホームのおすすめから記録画面を開くとき） ----
+
+    @Test
+    fun `種目名からの部位は 種目の定義を最優先にする`() {
+        val exercises = listOf(exercise("ラットプルダウン", part = "shoulder"))
+        val records = listOf(record("ラットプルダウン", part = "back"))
+        assertEquals(BodyPart.SHOULDER, partOfExerciseName("ラットプルダウン", exercises, records))
+    }
+
+    @Test
+    fun `定義に部位が無ければ いちばん新しい記録の部位を使う`() {
+        val exercises = listOf(exercise("マシンロー"))
+        // records は日付の新しい順で渡ってくる
+        val records = listOf(
+            record("マシンロー", date = "2026-12-10", part = "back"),
+            record("マシンロー", date = "2026-11-01", part = "arm"),
+        )
+        assertEquals(BodyPart.BACK, partOfExerciseName(" マシンロー ", exercises, records))
+    }
+
+    @Test
+    fun `定義にも記録にも部位が無ければプリセット 無ければ null`() {
+        assertEquals(BodyPart.BACK, partOfExerciseName("シーテッドロー", emptyList(), listOf(record("シーテッドロー"))))
+        assertNull(partOfExerciseName("謎の種目", emptyList(), emptyList()))
+    }
 }

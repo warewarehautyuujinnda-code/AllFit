@@ -15,6 +15,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.hinata.fitlog.domain.BodyPart
 import com.hinata.fitlog.domain.ExerciseRef
+import com.hinata.fitlog.domain.partOfExerciseName
 import com.hinata.fitlog.ui.common.DateUtil
 import java.time.LocalDate
 import kotlinx.coroutines.launch
@@ -28,7 +29,17 @@ import kotlinx.coroutines.launch
 private sealed interface StrengthRoute {
     data object Calendar : StrengthRoute
     data object Picker : StrengthRoute
-    data class Input(val ref: ExerciseRef) : StrengthRoute
+
+    /**
+     * セット入力。ホームの「今日のおすすめ」から来たときは [recommendation]（目安として出す一言）・
+     * [prefill]（入れておくセット）・[requestId]（頼みごとの番号）が入る。種目選択から来たときは空のまま。
+     */
+    data class Input(
+        val ref: ExerciseRef,
+        val recommendation: String? = null,
+        val prefill: List<SetDraft> = emptyList(),
+        val requestId: Long = 0L,
+    ) : StrengthRoute
 
     /** 種目別推移。[ex] が null なら「種目別推移」ボタンから来たことを表し、よくやる種目を出す */
     data class Trend(val ex: String?) : StrengthRoute
@@ -37,13 +48,22 @@ private sealed interface StrengthRoute {
 /**
  * タブ切替（Navigation の saveState/restoreState）・画面回転・プロセス再生成をまたいで
  * 開いていた画面（特にセット入力画面）を維持するための Saver。
+ *
+ * おすすめから入れておいたセット（[StrengthRoute.Input.prefill]）は保存しない。
+ * 入力中の値はセット入力画面が自分で保存して戻すので、入れておいた値を後から入れ直す必要がないため。
  */
 private val StrengthRouteSaver = listSaver<StrengthRoute, String?>(
     save = { route ->
         when (route) {
             StrengthRoute.Calendar -> listOf("calendar")
             StrengthRoute.Picker -> listOf("picker")
-            is StrengthRoute.Input -> listOf("input", route.ref.ex, route.ref.part?.id)
+            is StrengthRoute.Input -> listOf(
+                "input",
+                route.ref.ex,
+                route.ref.part?.id,
+                route.requestId.toString(),
+                route.recommendation,
+            )
             is StrengthRoute.Trend -> listOf("trend", route.ex)
         }
     },
@@ -51,7 +71,11 @@ private val StrengthRouteSaver = listSaver<StrengthRoute, String?>(
         when (saved.firstOrNull()) {
             "picker" -> StrengthRoute.Picker
             "input" -> saved.getOrNull(1)?.let { ex ->
-                StrengthRoute.Input(ExerciseRef(ex, BodyPart.fromId(saved.getOrNull(2))))
+                StrengthRoute.Input(
+                    ref = ExerciseRef(ex, BodyPart.fromId(saved.getOrNull(2))),
+                    requestId = saved.getOrNull(3)?.toLongOrNull() ?: 0L,
+                    recommendation = saved.getOrNull(4),
+                )
             } ?: StrengthRoute.Calendar
             "trend" -> StrengthRoute.Trend(saved.getOrNull(1))
             else -> StrengthRoute.Calendar
@@ -59,8 +83,16 @@ private val StrengthRouteSaver = listSaver<StrengthRoute, String?>(
     },
 )
 
+/**
+ * @param inputRequest ホームの「今日のおすすめ」から届いた、セット入力画面を開く頼み。無ければ null
+ * @param onInputRequestHandled [inputRequest] を受け取って画面を切り替えたら呼ぶ（同じ頼みで二度開かないよう消してもらう）
+ */
 @Composable
-fun StrengthScreen(viewModel: StrengthViewModel = viewModel()) {
+fun StrengthScreen(
+    inputRequest: StrengthInputRequest? = null,
+    onInputRequestHandled: () -> Unit = {},
+    viewModel: StrengthViewModel = viewModel(),
+) {
     val items by viewModel.items.collectAsState()
     val exercises by viewModel.exercises.collectAsState()
     val pendingExercises by viewModel.pendingExercises.collectAsState()
@@ -78,6 +110,20 @@ fun StrengthScreen(viewModel: StrengthViewModel = viewModel()) {
     // 種目の追加・編集・削除の結果は、画面をまたいで同じスナックバーに出す
     LaunchedEffect(Unit) {
         viewModel.messages.collect { snackbarHostState.showSnackbar(it) }
+    }
+
+    // ホームのおすすめをタップして来たときは、その種目のセット入力画面を今日の日付で開く。
+    // 部位はここでは決めず、表示するときに種目の定義・記録から引く（記録の読み込みが間に合わないことがあるため）
+    LaunchedEffect(inputRequest) {
+        val request = inputRequest ?: return@LaunchedEffect
+        selectedDate = DateUtil.today()
+        route = StrengthRoute.Input(
+            ref = ExerciseRef(request.ex, part = null),
+            recommendation = request.recommendation,
+            prefill = request.sets,
+            requestId = request.id,
+        )
+        onInputRequestHandled()
     }
 
     val today = LocalDate.now()
@@ -123,35 +169,47 @@ fun StrengthScreen(viewModel: StrengthViewModel = viewModel()) {
             onBack = { route = StrengthRoute.Calendar },
         )
 
-        is StrengthRoute.Input -> SetInputScreen(
-            ref = current.ref,
-            date = selectedDate,
-            description = exercises.firstOrNull { it.name.trim() == current.ref.ex.trim() }?.description,
-            lastRecord = items.firstOrNull { it.record.ex == current.ref.ex },
-            // 直近の記録にメモが無いこともあるので、メモのある一番新しい記録を探して出す
-            lastMemoRecord = items.firstOrNull {
-                it.record.ex == current.ref.ex && !it.record.memo.isNullOrBlank()
-            },
-            weekTarget = weekTargets.firstOrNull { it.exerciseName.trim() == current.ref.ex.trim() },
-            snackbarHostState = snackbarHostState,
-            onDateChange = { selectedDate = it },
-            onBack = { route = StrengthRoute.Picker },
-            onSave = { sets, memo ->
-                val ok = viewModel.save(
-                    date = selectedDate,
-                    exText = current.ref.ex,
-                    part = current.ref.part,
-                    sets = sets,
-                    memo = memo,
-                )
-                if (ok) route = StrengthRoute.Calendar
-                scope.launch {
-                    snackbarHostState.showSnackbar(
-                        if (ok) "保存しました"
-                        else "重量・回数は正の数、RPE は 1〜10 で入力してください"
+        is StrengthRoute.Input -> {
+            // おすすめから来たときは種目名しか分からないので、種目の定義 → 記録 → プリセットの順に部位を引く。
+            // 種目選択から来たときは選んだ部位タブのまま（「その他」で選んだ種目も含めて、これまでどおり）
+            val ref = if (current.recommendation != null && current.ref.part == null) {
+                current.ref.copy(part = partOfExerciseName(current.ref.ex, exercises, items))
+            } else {
+                current.ref
+            }
+            SetInputScreen(
+                ref = ref,
+                date = selectedDate,
+                description = exercises.firstOrNull { it.name.trim() == ref.ex.trim() }?.description,
+                lastRecord = items.firstOrNull { it.record.ex == ref.ex },
+                // 直近の記録にメモが無いこともあるので、メモのある一番新しい記録を探して出す
+                lastMemoRecord = items.firstOrNull {
+                    it.record.ex == ref.ex && !it.record.memo.isNullOrBlank()
+                },
+                weekTarget = weekTargets.firstOrNull { it.exerciseName.trim() == ref.ex.trim() },
+                recommendation = current.recommendation,
+                initialSets = current.prefill,
+                formKey = current.requestId,
+                snackbarHostState = snackbarHostState,
+                onDateChange = { selectedDate = it },
+                onBack = { route = StrengthRoute.Picker },
+                onSave = { sets, memo ->
+                    val ok = viewModel.save(
+                        date = selectedDate,
+                        exText = ref.ex,
+                        part = ref.part,
+                        sets = sets,
+                        memo = memo,
                     )
-                }
-            },
-        )
+                    if (ok) route = StrengthRoute.Calendar
+                    scope.launch {
+                        snackbarHostState.showSnackbar(
+                            if (ok) "保存しました"
+                            else "重量・回数は正の数、RPE は 1〜10 で入力してください"
+                        )
+                    }
+                },
+            )
+        }
     }
 }

@@ -31,7 +31,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -87,6 +86,12 @@ private val SetInputsSaver = listSaver<SnapshotStateList<SetInput>, String>(
  * その回のメモも書ける。感覚や感想を種目に紐づけて積み上げていくための欄で、
  * 書き出したJSONにも入るため、あとからAIに渡したときに数字だけでは分からない部分が読める。
  * 種目の説明と前回のメモをここに出しているのは、前回どうだったかを踏まえて書けるようにするため。
+ *
+ * ホームの「今日のおすすめ」から開いたときは、おすすめの重量・回数を入れたセットの行（[initialSets]）で始まり、
+ * おすすめの一言（[recommendation]）を目安として出す。入れてあるのは入力欄の値だけで、保存するまで記録は増えない。
+ *
+ * @param initialSets 開いたときに入れておくセット。空なら空欄の1行で始まる
+ * @param formKey 入力欄を入れ直すきっかけ。同じ種目でも、この値が変わると [initialSets] で入れ直す
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -101,11 +106,17 @@ fun SetInputScreen(
     onDateChange: (String) -> Unit,
     onBack: () -> Unit,
     onSave: (sets: List<SetDraft>, memo: String) -> Unit,
+    recommendation: String? = null,
+    initialSets: List<SetDraft> = emptyList(),
+    formKey: Long = 0L,
 ) {
-    val sets = rememberSaveable(ref.ex, saver = SetInputsSaver) {
-        mutableStateListOf(SetInput())
+    val sets = rememberSaveable(ref.ex, formKey, saver = SetInputsSaver) {
+        // RPE はその場のきつさなので、おすすめから入れない
+        initialSets.map { SetInput(weight = it.weight, reps = it.reps) }
+            .ifEmpty { listOf(SetInput()) }
+            .toMutableStateList()
     }
-    var memo by rememberSaveable(ref.ex) { mutableStateOf("") }
+    var memo by rememberSaveable(ref.ex, formKey) { mutableStateOf("") }
 
     Scaffold(
         topBar = {
@@ -179,6 +190,23 @@ fun SetInputScreen(
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.padding(top = 4.dp),
                 )
+            }
+
+            if (!recommendation.isNullOrBlank()) {
+                Text(
+                    "今日のおすすめ: $recommendation",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+                if (initialSets.any { it.weight.isNotBlank() || it.reps.isNotBlank() }) {
+                    Text(
+                        "おすすめの重量・回数を入れてあります。実際にやった内容に直してから保存してください",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 2.dp),
+                    )
+                }
             }
 
             Text(
