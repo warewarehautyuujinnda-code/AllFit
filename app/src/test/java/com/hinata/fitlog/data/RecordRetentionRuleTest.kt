@@ -1,6 +1,7 @@
 package com.hinata.fitlog.data
 
 import java.io.File
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -34,13 +35,47 @@ class RecordRetentionRuleTest {
     fun `DAOに条件なしでテーブルを空にするクエリが無い`() {
         val daos = mainSources.filter { it.path.replace('\\', '/').contains("/data/dao/") }
         assertTrue("DAO のソースが見つからない（検査できていない）", daos.isNotEmpty())
-        // "DELETE FROM meal" のように、テーブル名のすぐ後でクエリの文字列が終わっているもの（WHERE が無い）
-        val unconditional = Regex("""delete\s+from\s+`?\w+`?\s*"""", RegexOption.IGNORE_CASE)
-        val offenders = daos.filter { unconditional.containsMatchIn(codeOf(it)) }.map { it.name }
+        val offenders = daos.filter { UNCONDITIONAL_DELETE.containsMatchIn(codeOf(it)) }.map { it.name }
         assertTrue(
             "記録をまとめて消すクエリを置かない決まり（AGENTS.md）に反している: " + offenders.joinToString(),
             offenders.isEmpty(),
         )
+    }
+
+    /** 上の検査が、書き方のちがいで条件なしの DELETE を見逃さないこと（Issue #125） */
+    @Test
+    fun `条件なしのDELETEは末尾にセミコロンがあっても見つける`() {
+        val shouldCatch = listOf(
+            "@Query(\"DELETE FROM weight\")",
+            "@Query(\"DELETE FROM weight;\")",
+            "@Query(\"DELETE FROM weight ;\")",
+            "@Query(\"DELETE FROM weight; \")",
+            "@Query(\"delete from `strength_set`;\")",
+            "@Query(\"\"\"\n        DELETE FROM meal;\n    \"\"\")",
+        )
+        shouldCatch.forEach { code ->
+            assertTrue("見逃している: $code", UNCONDITIONAL_DELETE.containsMatchIn(code))
+        }
+    }
+
+    @Test
+    fun `条件つきのDELETEは引っかけない`() {
+        val shouldPass = listOf(
+            "@Query(\"DELETE FROM weight WHERE id = :id\")",
+            "@Query(\"DELETE FROM weight WHERE id = :id;\")",
+            "@Query(\"DELETE FROM strength_set WHERE strengthId = :strengthId\")",
+        )
+        shouldPass.forEach { code ->
+            assertFalse("条件つきなのに引っかけている: $code", UNCONDITIONAL_DELETE.containsMatchIn(code))
+        }
+    }
+
+    private companion object {
+        /**
+         * "DELETE FROM meal" のように、テーブル名のすぐ後でクエリの文字列が終わっているもの（WHERE が無い）。
+         * "DELETE FROM meal;" のように、最後にセミコロンが付いた書き方も同じく見つける。
+         */
+        val UNCONDITIONAL_DELETE = Regex("""delete\s+from\s+`?\w+`?\s*;?\s*"""", RegexOption.IGNORE_CASE)
     }
 
     @Test
