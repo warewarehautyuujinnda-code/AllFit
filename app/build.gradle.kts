@@ -18,6 +18,27 @@ val buildLabel: String = run {
     }
 }
 
+// Google Play 向けのビルド時だけ PLAY_VERSION_CODE（正の整数）を渡して単調増加させる。
+// 未指定時（サイドロード用 APK・preview・手元ビルド）は従来どおり 1 固定のままにし、
+// 同じ versionCode での入れ直しやダウングレードを妨げない。
+val resolvedVersionCode: Int = System.getenv("PLAY_VERSION_CODE")
+    ?.trim()
+    ?.toIntOrNull()
+    ?.takeIf { it > 0 }
+    ?: 1
+
+// Google Play アップロード用の署名鍵。GitHub Secrets などから環境変数で 4 つすべて
+// 渡されたときだけ有効にし、リポジトリ内には本番の秘密鍵もパスワードも置かない。
+val playKeystorePath: String? = System.getenv("PLAY_KEYSTORE_PATH")?.takeIf { it.isNotBlank() }
+val playKeystorePassword: String? = System.getenv("PLAY_KEYSTORE_PASSWORD")?.takeIf { it.isNotBlank() }
+val playKeyAlias: String? = System.getenv("PLAY_KEY_ALIAS")?.takeIf { it.isNotBlank() }
+val playKeyPassword: String? = System.getenv("PLAY_KEY_PASSWORD")?.takeIf { it.isNotBlank() }
+val hasPlaySigningConfig: Boolean =
+    playKeystorePath != null &&
+        playKeystorePassword != null &&
+        playKeyAlias != null &&
+        playKeyPassword != null
+
 android {
     namespace = "com.hinata.fitlog"
     compileSdk = 35
@@ -26,29 +47,30 @@ android {
         applicationId = "com.hinata.fitlog"
         minSdk = 26
         targetSdk = 35
-        // versionCode はあえて 1 のまま固定する。このアプリは Play ストアではなく
-        // GitHub のリリースや Actions のアーティファクトから直接APKを入れるので、
-        // 「ブランチのビルドを試して、やっぱり main の版に戻す」という行き来が普通に起きる。
-        // versionCode を上げてしまうと、番号の小さいAPKがダウングレード扱いで弾かれて
-        // 入れ直せなくなる。署名が同じなら同じ versionCode の上書きは常に通るため、
-        // どのビルドかは versionName 側（buildLabel）で見分ける。
-        versionCode = 1
+        // 通常は 1 固定（サイドロードで古い版へ戻す行き来を通すため）。
+        // Google Play 向け AAB のビルド時のみ PLAY_VERSION_CODE で単調増加させる。
+        versionCode = resolvedVersionCode
         versionName = buildLabel
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
-    // 端末へはPlayストアを通さずサイドロードするので、署名鍵はリポジトリにコミットした
-    // 共有鍵ひとつに統一し、debug と release の両方をこれで署名する。CIが作ったAPKと
-    // 手元のビルドを同じアプリとして上書きインストールできるようにするため（鍵が違うと拒否される）。
-    // この鍵は公開リポジトリに置いてある以上ひみつではない。Playストアに出す場合は
-    // ここを GitHub Secrets から読む専用の鍵に差し替えること。
+    // サイドロード版・preview 版・手元ビルドはリポジトリ内の共有鍵（debug.keystore）で署名する。
+    // Google Play 向けビルドのときだけ、環境変数で渡された専用のアップロード鍵（playUpload）を使う。
     signingConfigs {
         getByName("debug") {
             storeFile = file("../keystore/debug.keystore")
             storePassword = "android"
             keyAlias = "androiddebugkey"
             keyPassword = "android"
+        }
+        if (hasPlaySigningConfig) {
+            create("playUpload") {
+                storeFile = file(playKeystorePath!!)
+                storePassword = playKeystorePassword
+                keyAlias = playKeyAlias
+                keyPassword = playKeyPassword
+            }
         }
     }
 
@@ -63,7 +85,22 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+            signingConfig = if (hasPlaySigningConfig) {
+                signingConfigs.getByName("playUpload")
+            } else {
+                signingConfigs.getByName("debug")
+            }
+        }
+
+        // PR やブランチの変更を試すための別パッケージ版（com.hinata.fitlog.preview）。
+        // Play ストア版の本番 FitLog（com.hinata.fitlog）と端末内で共存できるため、
+        // 毎日の実データや本番アプリに影響を与えずに新機能を試せる。
+        create("preview") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".preview"
+            versionNameSuffix = "-preview"
             signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += listOf("release", "debug")
         }
     }
     compileOptions {
