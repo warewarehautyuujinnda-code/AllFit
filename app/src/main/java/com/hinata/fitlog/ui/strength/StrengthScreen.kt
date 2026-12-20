@@ -33,12 +33,14 @@ private sealed interface StrengthRoute {
     /**
      * セット入力。ホームの「今日のおすすめ」から来たときは [recommendation]（目安として出す一言）・
      * [prefill]（入れておくセット）・[requestId]（頼みごとの番号）が入る。種目選択から来たときは空のまま。
+     * [openedFromHome] はどこから開いたか。ホームのおすすめから開いたときは true で、「戻る」でホームへ戻す（Issue #126）。
      */
     data class Input(
         val ref: ExerciseRef,
         val recommendation: String? = null,
         val prefill: List<SetDraft> = emptyList(),
         val requestId: Long = 0L,
+        val openedFromHome: Boolean = false,
     ) : StrengthRoute
 
     /** 種目別推移。[ex] が null なら「種目別推移」ボタンから来たことを表し、よくやる種目を出す */
@@ -63,6 +65,7 @@ private val StrengthRouteSaver = listSaver<StrengthRoute, String?>(
                 route.ref.part?.id,
                 route.requestId.toString(),
                 route.recommendation,
+                if (route.openedFromHome) "home" else "picker",
             )
             is StrengthRoute.Trend -> listOf("trend", route.ex)
         }
@@ -75,6 +78,7 @@ private val StrengthRouteSaver = listSaver<StrengthRoute, String?>(
                     ref = ExerciseRef(ex, BodyPart.fromId(saved.getOrNull(2))),
                     requestId = saved.getOrNull(3)?.toLongOrNull() ?: 0L,
                     recommendation = saved.getOrNull(4),
+                    openedFromHome = saved.getOrNull(5) == "home",
                 )
             } ?: StrengthRoute.Calendar
             "trend" -> StrengthRoute.Trend(saved.getOrNull(1))
@@ -86,11 +90,13 @@ private val StrengthRouteSaver = listSaver<StrengthRoute, String?>(
 /**
  * @param inputRequest ホームの「今日のおすすめ」から届いた、セット入力画面を開く頼み。無ければ null
  * @param onInputRequestHandled [inputRequest] を受け取って画面を切り替えたら呼ぶ（同じ頼みで二度開かないよう消してもらう）
+ * @param onBackToHome ホームのおすすめから開いたセット入力画面で「戻る」を押したときに呼ぶ（ホームへ戻してもらう）
  */
 @Composable
 fun StrengthScreen(
     inputRequest: StrengthInputRequest? = null,
     onInputRequestHandled: () -> Unit = {},
+    onBackToHome: () -> Unit = {},
     viewModel: StrengthViewModel = viewModel(),
 ) {
     val items by viewModel.items.collectAsState()
@@ -122,8 +128,22 @@ fun StrengthScreen(
             recommendation = request.recommendation,
             prefill = request.sets,
             requestId = request.id,
+            openedFromHome = true,
         )
         onInputRequestHandled()
+    }
+
+    // セット入力画面の「戻る」（Android の戻る・画面左上の戻る）。
+    // ホームのおすすめから開いたときはホームへ、筋トレタブの種目選択から開いたときはこれまでどおり種目選択へ戻す。
+    // 入力途中の内容は、これまでの「戻る」と同じく確認なしで閉じる
+    fun leaveInput(current: StrengthRoute.Input) {
+        if (current.openedFromHome) {
+            // 次に筋トレタブを開いたときは、いつもどおりカレンダーから始まるようにしておく
+            route = StrengthRoute.Calendar
+            onBackToHome()
+        } else {
+            route = StrengthRoute.Picker
+        }
     }
 
     val today = LocalDate.now()
@@ -132,7 +152,12 @@ fun StrengthScreen(
     }
 
     BackHandler(enabled = route != StrengthRoute.Calendar) {
-        route = if (route is StrengthRoute.Input) StrengthRoute.Picker else StrengthRoute.Calendar
+        val current = route
+        if (current is StrengthRoute.Input) {
+            leaveInput(current)
+        } else {
+            route = StrengthRoute.Calendar
+        }
     }
 
     when (val current = route) {
@@ -192,7 +217,7 @@ fun StrengthScreen(
                 formKey = current.requestId,
                 snackbarHostState = snackbarHostState,
                 onDateChange = { selectedDate = it },
-                onBack = { route = StrengthRoute.Picker },
+                onBack = { leaveInput(current) },
                 onSave = { sets, memo ->
                     val ok = viewModel.save(
                         date = selectedDate,
