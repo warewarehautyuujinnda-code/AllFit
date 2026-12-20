@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  バックアップの決まり（Android 12 以上）。Android 11 以下は backup_rules.xml が同じ決まりを持つ。
+
+  自宅のラズパイへの合言葉（X-FitLog-Token）は、SharedPreferences の fitlog_server_sync に入っている（ServerSyncStore）。
+  合言葉をスマホの外に出さないよう、このファイルだけを Google のバックアップと、機種変更のときの引き継ぎから外す。
+  exclude だけを書くと、書いていないものはすべて含まれる。体重・筋トレなどの記録（Room の DB）や、
+  ほかの設定はこれまでどおりバックアップに残る。
+
+  機種変更したときは、新しいスマホの設定画面で送り先と合言葉をもう一度入れる。
+  ServerSyncStore のファイル名を変えたら、ここも合わせる（BackupRulesTest が確かめる）。
+-->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="sharedpref" path="fitlog_server_sync.xml" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="sharedpref" path="fitlog_server_sync.xml" />
+    </device-transfer>
+</data-extraction-rules>
