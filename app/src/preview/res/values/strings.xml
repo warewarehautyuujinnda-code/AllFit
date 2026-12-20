@@ -1,0 +1,4 @@
+<resources>
+    <!-- 本番の FitLog（com.hinata.fitlog）とホーム画面で見分けるための名前 -->
+    <string name="app_name">FitLog 試用</string>
+</resources>

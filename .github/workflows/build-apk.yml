@@ -1,10 +1,12 @@
 name: Build APK
 
-# どのブランチへのpushでもビルドする。/kaizen が作るブランチ（issue-N-xxx）を
-# マージ前に試すためのAPKと、mainの最新ビルドを両方これでまかなう。
+# どのブランチへのpushでもテストとビルドを行う。
+# - main: 単体テスト → 従来のサイドロード用 APK（移行期間用）＋ Google Play 内部テスト用 AAB 自動配信
+# - その他のブランチ: 単体テスト → 本番アプリと共存できる preview APK（FitLog 試用）
 on:
   push:
     branches: ['**']
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -26,8 +28,9 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      # APKを作って配布する前に、domain ロジックや「種目を物理削除しない」ルール検査
-      # （ExerciseRetentionRuleTest）を含む JVM 単体テストを必ず通す。
+      # APK / AAB を配布する前に、domain ロジックやデータ保護ルール検査
+      # （ExerciseRetentionRuleTest / RecordRetentionRuleTest / BackupRulesTest 等）を含む
+      # JVM 単体テストを必ず通す。
       - name: Run unit tests
         run: ./gradlew testDebugUnitTest
 
@@ -39,47 +42,64 @@ jobs:
           path: app/build/reports/tests/testDebugUnitTest/
           if-no-files-found: ignore
 
-      # debug ではなく release をビルドする。debug ビルドは android:debuggable="true" が
-      # 付くため、スマホに直接入れようとすると Play プロテクトにブロックされやすい。
-      # 署名鍵は debug と共通（keystore/debug.keystore）なので、今入っているアプリに
-      # そのまま上書きインストールできる。
-      - name: Build release APK
-        run: ./gradlew assembleRelease
-
       - name: アーティファクト名用にブランチ名を整形
         id: safe_name
         run: echo "name=$(echo '${{ github.ref_name }}' | tr '/' '-')" >> "$GITHUB_OUTPUT"
 
-      # ダウンロードしたときにどのビルドか分かるようファイル名を付け替える。
-      # リリース側は毎回同じ fitlog.apk にして、スマホから探しやすくしておく。
-      - name: APKに分かりやすい名前を付ける
+      # ----- main 以外: 本番アプリ（com.hinata.fitlog）と共存できる試用版 APK をビルド -----
+      - name: Build preview APK (branch)
+        if: github.ref != 'refs/heads/main'
+        run: ./gradlew assemblePreview
+
+      - name: 試用版APKに分かりやすい名前を付ける (branch)
+        if: github.ref != 'refs/heads/main'
+        run: |
+          mkdir -p dist
+          cp app/build/outputs/apk/preview/app-preview.apk \
+            "dist/fitlog-preview-${{ steps.safe_name.outputs.name }}-${{ github.run_number }}.apk"
+
+      - name: 試用版APKをアーティファクトとして保存 (branch)
+        if: github.ref != 'refs/heads/main'
+        uses: actions/upload-artifact@v4
+        with:
+          name: fitlog-preview-${{ steps.safe_name.outputs.name }}
+          path: dist/*.apk
+
+      # ----- main: 移行期間も従来のサイドロード用 APK（共有鍵・versionCode=1）を継続配布 -----
+      # PLAY_* 環境変数を渡さずにビルドすることで、既存の共有鍵・versionCode=1 を保つ。
+      - name: Build sideload release APK (main)
+        if: github.ref == 'refs/heads/main'
+        run: ./gradlew assembleRelease
+
+      - name: APKに分かりやすい名前を付ける (main)
+        if: github.ref == 'refs/heads/main'
         run: |
           mkdir -p dist release-asset
           cp app/build/outputs/apk/release/app-release.apk \
             "dist/fitlog-${{ steps.safe_name.outputs.name }}-${{ github.run_number }}.apk"
           cp app/build/outputs/apk/release/app-release.apk release-asset/fitlog.apk
 
-      - name: APKをアーティファクトとして保存
+      - name: APKをアーティファクトとして保存 (main)
+        if: github.ref == 'refs/heads/main'
         uses: actions/upload-artifact@v4
         with:
           name: fitlog-${{ steps.safe_name.outputs.name }}
           path: dist/*.apk
 
-      # mainのビルドだけは「latest」タグのリリースとして常に上書き公開する。
-      # スマホからはここのリンクを開けば常に最新版をダウンロードできる。
+      # mainのビルドは「latest」タグのリリースとして上書き公開する（Play 移行前のスマホ向け）。
       - name: mainの場合は最新版リリースを更新
         if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
           name: 最新ビルド
-          # スマホでこのページを開いたときに、詰まったときの対処がその場で読めるようにしておく。
           body: |
             build ${{ github.run_number }} / コミット ${{ github.sha }} から自動生成
 
             ## 入れ方
 
-            下の `fitlog.apk` をタップしてダウンロードし、通知やファイルアプリから開く。
+            Google Play 内部テストへ移行済みの端末は、Play ストア経由で自動更新されます（手動ダウンロード不要）。
+            移行前（サイドロード運用中）の端末は、下の `fitlog.apk` をタップしてダウンロードし、通知やファイルアプリから開いてください。
 
             ## 「アプリがインストールされていません」と出たとき
 
@@ -96,22 +116,114 @@ jobs:
 
             入れ替わったかどうかは、アプリの **データタブ一番下のバージョン表示** で確認できます。
 
-            詳しくは [docs/インストール手順.md](https://github.com/${{ github.repository }}/blob/main/docs/インストール手順.md)
+            詳しくは [docs/インストール手順.md](https://github.com/${{ github.repository }}/blob/main/docs/インストール手順.md) / [docs/Playストア配信手順.md](https://github.com/${{ github.repository }}/blob/main/docs/Playストア配信手順.md)
           prerelease: true
           files: release-asset/fitlog.apk
 
-      # Actions の実行画面を開いた人が、下の Artifacts（要ログイン・ZIP解凍が要る）を
-      # 「ダウンロードできるものがない」と誤解しないよう、正しいリンクを画面の一番上
-      # （Summary）に出しておく。
-      - name: サマリーに配布リンクを表示(main)
+      # ----- main: Google Play 内部テスト用 AAB ビルド＆自動アップロード -----
+      # Secrets が未設定の間はスキップして成功する（Play Console の準備が整い次第自動で有効になる）。
+      - name: Google Play 配信用 Secrets の設定状況を確認
+        id: play_config
         if: github.ref == 'refs/heads/main'
+        env:
+          PLAY_KEYSTORE_BASE64: ${{ secrets.PLAY_KEYSTORE_BASE64 }}
+          PLAY_KEYSTORE_PASSWORD: ${{ secrets.PLAY_KEYSTORE_PASSWORD }}
+          PLAY_KEY_ALIAS: ${{ secrets.PLAY_KEY_ALIAS }}
+          PLAY_KEY_PASSWORD: ${{ secrets.PLAY_KEY_PASSWORD }}
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          PLAY_VERSION_CODE_OFFSET: ${{ vars.PLAY_VERSION_CODE_OFFSET }}
+        run: |
+          if [ -n "$PLAY_KEYSTORE_BASE64" ] && [ -n "$PLAY_KEYSTORE_PASSWORD" ] && [ -n "$PLAY_KEY_ALIAS" ] && [ -n "$PLAY_KEY_PASSWORD" ]; then
+            echo "has_signing=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_signing=false" >> "$GITHUB_OUTPUT"
+          fi
+          if [ -n "$PLAY_SERVICE_ACCOUNT_JSON" ]; then
+            echo "has_service_account=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_service_account=false" >> "$GITHUB_OUTPUT"
+          fi
+
+          offset="${PLAY_VERSION_CODE_OFFSET:-0}"
+          if ! [[ "$offset" =~ ^[0-9]+$ ]]; then
+            echo "PLAY_VERSION_CODE_OFFSET は 0 以上の整数にしてください: $offset" >&2
+            exit 1
+          fi
+          version_code=$(( ${{ github.run_number }} + offset ))
+          if [ "$version_code" -lt 2 ]; then
+            version_code=2
+          fi
+          echo "version_code=$version_code" >> "$GITHUB_OUTPUT"
+          echo "short_sha=$(printf '%s' '${{ github.sha }}' | cut -c1-7)" >> "$GITHUB_OUTPUT"
+
+      - name: Google Play 署名鍵を一時ファイルに復元
+        if: github.ref == 'refs/heads/main' && steps.play_config.outputs.has_signing == 'true'
+        env:
+          PLAY_KEYSTORE_BASE64: ${{ secrets.PLAY_KEYSTORE_BASE64 }}
+        run: |
+          printf '%s' "$PLAY_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 -d > "$RUNNER_TEMP/play-upload.jks"
+          chmod 600 "$RUNNER_TEMP/play-upload.jks"
+
+      - name: Build Play release AAB
+        if: github.ref == 'refs/heads/main' && steps.play_config.outputs.has_signing == 'true'
+        env:
+          PLAY_KEYSTORE_PATH: ${{ runner.temp }}/play-upload.jks
+          PLAY_KEYSTORE_PASSWORD: ${{ secrets.PLAY_KEYSTORE_PASSWORD }}
+          PLAY_KEY_ALIAS: ${{ secrets.PLAY_KEY_ALIAS }}
+          PLAY_KEY_PASSWORD: ${{ secrets.PLAY_KEY_PASSWORD }}
+          PLAY_VERSION_CODE: ${{ steps.play_config.outputs.version_code }}
+        run: ./gradlew bundleRelease
+
+      - name: 一時復元した署名鍵を削除
+        if: always() && github.ref == 'refs/heads/main' && steps.play_config.outputs.has_signing == 'true'
+        run: rm -f "$RUNNER_TEMP/play-upload.jks"
+
+      # 初回の Play Console への手動アップロードにも使えるよう、署名済み AAB を保存しておく。
+      - name: Play用AABをアーティファクトとして保存
+        if: github.ref == 'refs/heads/main' && steps.play_config.outputs.has_signing == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: fitlog-play-aab-${{ github.run_number }}
+          path: app/build/outputs/bundle/release/app-release.aab
+
+      # 一般公開（production）には絶対に出さず、招待済みの自分だけが使う internal トラックへ送る。
+      - name: Google Play 内部テストへ自動アップロード
+        if: github.ref == 'refs/heads/main' && steps.play_config.outputs.has_signing == 'true' && steps.play_config.outputs.has_service_account == 'true'
+        uses: r0adkll/upload-google-play@v1
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: com.hinata.fitlog
+          releaseFiles: app/build/outputs/bundle/release/app-release.aab
+          releaseName: 1.0 (build ${{ github.run_number }} / ${{ steps.play_config.outputs.short_sha }})
+          track: internal
+          status: ${{ vars.PLAY_RELEASE_STATUS || 'completed' }}
+
+      # Actions の実行画面を開いたときに、配布状況とリンクがひと目で分かるように Summary を出す。
+      - name: サマリーに配布リンクと状況を表示(main)
+        if: github.ref == 'refs/heads/main'
+        env:
+          HAS_SIGNING: ${{ steps.play_config.outputs.has_signing }}
+          HAS_SERVICE_ACCOUNT: ${{ steps.play_config.outputs.has_service_account }}
+          VERSION_CODE: ${{ steps.play_config.outputs.version_code }}
         run: |
           {
-            echo "## 最新版をスマホに入れる"
+            echo "## Google Play 内部テスト配信"
+            echo ""
+            if [ "$HAS_SIGNING" = "true" ] && [ "$HAS_SERVICE_ACCOUNT" = "true" ]; then
+              echo "- **状態**: 内部テスト（\`internal\` トラック）へ自動アップロード完了（\`versionCode=$VERSION_CODE\`）"
+              echo "- 数分後にスマホの Google Play から自動更新されます。"
+            elif [ "$HAS_SIGNING" = "true" ]; then
+              echo "- **状態**: 署名済み AAB（\`versionCode=$VERSION_CODE\`）を生成し、下の Artifacts（\`fitlog-play-aab-${{ github.run_number }}\`）に保存しました。"
+              echo "- \`PLAY_SERVICE_ACCOUNT_JSON\` 未設定のため自動アップロードはスキップしました。初回手動アップロード後に Secret を登録すると自動化されます。"
+            else
+              echo "- **状態**: Play 配信用 Secrets 未設定のためスキップしました。"
+              echo "- 設定手順は [docs/Playストア配信手順.md](https://github.com/${{ github.repository }}/blob/main/docs/Playストア配信手順.md) を参照してください。"
+            fi
+            echo ""
+            echo "## サイドロード版をスマホに入れる（移行前用）"
             echo ""
             echo "**[fitlog.apk をダウンロード](https://github.com/${{ github.repository }}/releases/download/latest/fitlog.apk)**"
             echo ""
-            echo "下の Artifacts はマージ前のブランチを試すための ZIP です。普段の更新はここのリンクからどうぞ。"
             echo "入れ方・詰まったときの対処は [docs/インストール手順.md](https://github.com/${{ github.repository }}/blob/main/docs/インストール手順.md)。"
           } >> "$GITHUB_STEP_SUMMARY"
 
@@ -119,11 +231,13 @@ jobs:
         if: github.ref != 'refs/heads/main'
         run: |
           {
-            echo "## このブランチのビルドを試す"
+            echo "## このブランチのビルドを試す（FitLog 試用）"
             echo ""
-            echo "下の **Artifacts** から \`fitlog-${{ steps.safe_name.outputs.name }}\` をダウンロードする。"
+            echo "下の **Artifacts** から \`fitlog-preview-${{ steps.safe_name.outputs.name }}\` をダウンロードする。"
             echo "ZIPなので、解凍してから中のAPKを開く。"
             echo ""
-            echo "普段使う最新版（mainの内容）は"
+            echo "この APK は本番の FitLog（\`com.hinata.fitlog\`）とは別アプリ（\`FitLog 試用\` / \`com.hinata.fitlog.preview\`）として入るため、毎日の記録や本番アプリに影響しません。"
+            echo ""
+            echo "普段使う最新版（mainの内容）は Google Play 内部テスト、または"
             echo "[リリースの「最新ビルド」](https://github.com/${{ github.repository }}/releases/tag/latest) から。"
           } >> "$GITHUB_STEP_SUMMARY"
