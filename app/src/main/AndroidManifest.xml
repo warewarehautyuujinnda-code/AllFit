@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <!-- ランニングタブのGPS計測（RunTrackingService）で使う -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
@@ -16,9 +17,17 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
+    <!--
+      バックアップは使う（体重・筋トレの記録を、機種変更などで失わないため）。
+      ただし自宅のラズパイへの合言葉（SharedPreferences の fitlog_server_sync）だけは外す。
+      Android 12 以上は dataExtractionRules、11 以下は fullBackupContent が使われる。
+    -->
     <application
         android:name=".FitLogApp"
         android:allowBackup="true"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:fullBackupContent="@xml/backup_rules"
+        tools:targetApi="31"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher_round"

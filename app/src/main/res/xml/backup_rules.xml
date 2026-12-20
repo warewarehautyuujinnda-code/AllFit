@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  バックアップの決まり（Android 11 以下）。Android 12 以上は data_extraction_rules.xml が同じ決まりを持つ。
+
+  自宅のラズパイへの合言葉（X-FitLog-Token）が入った fitlog_server_sync だけを、バックアップから外す。
+  exclude だけを書くと、書いていないものはすべて含まれる。体重・筋トレなどの記録（Room の DB）や、
+  ほかの設定はこれまでどおりバックアップに残る。
+-->
+<full-backup-content>
+    <exclude domain="sharedpref" path="fitlog_server_sync.xml" />
+</full-backup-content>

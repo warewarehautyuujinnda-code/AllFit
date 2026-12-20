@@ -26,6 +26,9 @@ import kotlinx.serialization.json.jsonPrimitive
  *   Room に持たなくてよい（テーブルもマイグレーションも増やさない）。
  * - 自動で送るのは、Wi-Fi につながっていて、前回送れたときから中身が変わったときだけ。
  * - サーバーはインターネットに公開しない前提なので、家の外ではつながらずに静かに失敗する。
+ * - 合言葉（X-FitLog-Token）を付けて話しかける前に、毎回、相手が本当に自宅のラズパイかを答え合わせする
+ *   （[confirmHome]、Issue #122）。カフェなどの Wi-Fi に同じアドレスの機械がいても、記録も合言葉も渡さない。
+ *   自動でも手動（「今すぐ送る」「更新」）でも同じ。確かめられなければ送らず、画面に一言出すだけにする。
  */
 class ServerSync(
     private val context: Context,
@@ -60,6 +63,10 @@ class ServerSync(
             }
 
             try {
+                confirmHome(base, settings.token, skipped = "送りませんでした")?.let { text ->
+                    store.recordFailure(text)
+                    return@withLock text
+                }
                 val (code, body) = post(ServerSyncRules.manualUrl(base), settings.token, json)
                 val serverMessage = messageOf(body)
                 if (code in 200..299) {
@@ -97,6 +104,10 @@ class ServerSync(
                 return@withLock "Wi-Fi ではないので取りに行きませんでした"
             }
             try {
+                confirmHome(base, settings.token, skipped = "取りに行きませんでした")?.let { text ->
+                    store.recordJudgmentFailure(text)
+                    return@withLock text
+                }
                 val (code, body) = get(JudgmentRules.judgmentUrl(base), settings.token)
                 if (code in 200..299) {
                     JudgmentRules.extractJudgment(body).fold(
@@ -146,6 +157,10 @@ class ServerSync(
                 return@withLock "Wi-Fi ではないので取りに行きませんでした"
             }
             try {
+                confirmHome(base, settings.token, skipped = "取りに行きませんでした")?.let { text ->
+                    googleHealthStore.recordMessage(text)
+                    return@withLock text
+                }
                 val (code, body) = get(
                     GoogleHealthRules.url(base, refresh = true),
                     settings.token,
@@ -194,6 +209,24 @@ class ServerSync(
         }
     }
 
+    /**
+     * 相手が本当に自宅のラズパイかを、合言葉を送らずに確かめる（Issue #122）。
+     *
+     * 1. 毎回ちがう乱数（問題）を作り、合言葉を付けずに GET /api/hello?nonce=… で送る
+     * 2. ラズパイは合言葉を鍵にした HMAC（答え）を返す。合言葉を知らない機械には作れない
+     * 3. アプリも同じ計算をして、答えが合ったときだけ本番の通信（合言葉つき）をする
+     *
+     * ラズパイが古い（v10 以前でこの口が無い）・別の機械が答えた・答えが合わないときは送らない。
+     * @param skipped 確かめられなかったときの一言に入れる「何をしなかったか」
+     * @return 確かめられたら null。だめなら画面に出す一言
+     * @throws IOException つながらない・時間切れ（呼び出し側で「つながりませんでした」にする）
+     */
+    private fun confirmHome(base: String, token: String, skipped: String): String? {
+        val nonce = ServerSyncRules.newNonce()
+        val (code, body) = get(ServerSyncRules.helloUrl(base, nonce), token = null, readTimeoutMs = HELLO_READ_TIMEOUT_MS)
+        return ServerSyncRules.homeCheckMessage(ServerSyncRules.checkHello(code, body, token, nonce), skipped)
+    }
+
     private fun isOnWifi(): Boolean {
         val cm = context.getSystemService(ConnectivityManager::class.java) ?: return false
         val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
@@ -208,6 +241,8 @@ class ServerSync(
             conn.connectTimeout = CONNECT_TIMEOUT_MS
             conn.readTimeout = READ_TIMEOUT_MS
             conn.doOutput = true
+            // 合言葉を持たせたまま、確かめていない別の場所へ転送されないようにする
+            conn.instanceFollowRedirects = false
             conn.setRequestProperty("Content-Type", "application/json; charset=utf-8")
             conn.setRequestProperty("X-FitLog-Token", token)
             conn.outputStream.use { it.write(json.toByteArray(Charsets.UTF_8)) }
@@ -220,15 +255,20 @@ class ServerSync(
         }
     }
 
-    /** GET して、(HTTPの番号, 返ってきた本文) を返す */
-    private fun get(url: String, token: String, readTimeoutMs: Int = READ_TIMEOUT_MS): Pair<Int, String> {
+    /**
+     * GET して、(HTTPの番号, 返ってきた本文) を返す。
+     * @param token 合言葉。null なら付けない（答え合わせの [confirmHome] は合言葉を送らない）
+     */
+    private fun get(url: String, token: String?, readTimeoutMs: Int = READ_TIMEOUT_MS): Pair<Int, String> {
         val conn = URL(url).openConnection() as HttpURLConnection
         try {
             conn.requestMethod = "GET"
             conn.connectTimeout = CONNECT_TIMEOUT_MS
             conn.readTimeout = readTimeoutMs
+            // 合言葉を持たせたまま、確かめていない別の場所へ転送されないようにする
+            conn.instanceFollowRedirects = false
             conn.setRequestProperty("Accept", "application/json")
-            conn.setRequestProperty("X-FitLog-Token", token)
+            if (token != null) conn.setRequestProperty("X-FitLog-Token", token)
             val code = conn.responseCode
             val stream = if (code in 200..299) conn.inputStream else conn.errorStream
             val body = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
@@ -247,6 +287,9 @@ class ServerSync(
         /** 家の外ではすぐあきらめるよう、つなぐまでの待ち時間は短くする */
         const val CONNECT_TIMEOUT_MS = 3_000
         const val READ_TIMEOUT_MS = 20_000
+
+        /** 答え合わせはラズパイが計算するだけなので、すぐ返ってくる */
+        const val HELLO_READ_TIMEOUT_MS = 5_000
 
         /**
          * Google Health の写しは、ラズパイがその場で Google Health から取り直してから返すので長めに待つ。

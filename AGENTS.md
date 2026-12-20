@@ -72,6 +72,15 @@
   - 返事の形を変えたら、ラズパイ側の `schema_version` と `GoogleHealthRules.SUPPORTED_SCHEMA` を合わせて上げる。
 - ラズパイはインターネットに公開しない。暗号化なしの http を許可するのは
   `res/xml/network_security_config.xml` に書いたラズパイの IP アドレスだけ。
+- 合言葉（`X-FitLog-Token`）を付けて話しかける前に、毎回「相手が本当に自宅のラズパイか」を答え合わせする（Issue #122）。
+  アプリが乱数を `GET /api/hello?nonce=…`（合言葉なし、fitlog-server v11 から）で送り、ラズパイが合言葉を鍵にした
+  HMAC-SHA256 を返し、アプリが合ったときだけ本番の通信をする（`ServerSync.confirmHome`・`ServerSyncRules.checkHello`）。
+  自動でも手動（「今すぐ送る」「更新」）でも同じで、確かめられなければ送らず一言出すだけ。
+  ラズパイに新しい口を足すときも、合言葉が要るものは必ずこの答え合わせのあとに呼ぶ。
+  前置き（`HELLO_PREFIX`）を変えるときは、ラズパイ側の `server.py` と合わせる。
+- 合言葉の入った `fitlog_server_sync`（SharedPreferences）はスマホのバックアップから外している
+  （`res/xml/data_extraction_rules.xml`・`res/xml/backup_rules.xml`、`BackupRulesTest` が検査）。
+  合言葉を別の保存先に移すときは、そこもバックアップから外す。
 
 ## 画面まわり
 
