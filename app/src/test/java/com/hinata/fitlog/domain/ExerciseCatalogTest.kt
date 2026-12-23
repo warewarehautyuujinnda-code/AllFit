@@ -114,7 +114,7 @@ class ExerciseCatalogTest {
 
     @Test
     fun `空の種目名は保存できない`() {
-        assertEquals("種目名を入力してください", exerciseNameError("  ", null, emptySet()))
+        assertEquals("種目名を入力してください", exerciseNameError("  ", null, emptySet(), emptySet()))
     }
 
     @Test
@@ -132,7 +132,7 @@ class ExerciseCatalogTest {
 
     @Test
     fun `一覧から削除した種目とぶつかるときは戻し方を伝える`() {
-        val message = exerciseNameError("スクワット", "ベンチプレス", setOf("スクワット"))
+        val message = exerciseNameError("スクワット", "ベンチプレス", emptySet(), setOf("スクワット"))
         assertTrue(message!!.contains("一覧から削除した種目"))
     }
 
