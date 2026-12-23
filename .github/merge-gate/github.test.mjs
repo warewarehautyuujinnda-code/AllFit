@@ -110,22 +110,28 @@ test('同じ内容なら何もしない', async () => {
   assert.deepEqual(sent, []);
 });
 
-const mainAt = (sha) => ({ 'commits/main': { sha } });
-const runs = (...list) => { let i = 0; return () => ({ workflow_runs: list[Math.min(i++, list.length - 1)] }); };
+// 順番に返し、最後の値は繰り返す
+const seq = (...list) => { let i = 0; return () => list[Math.min(i++, list.length - 1)]; };
 const RUNS = 'actions/workflows/build-apk.yml/runs';
+const runsAt = (sha) => `${RUNS}?branch=main&head_sha=${sha}&per_page=1`;
+const reply = (...list) => ({ workflow_runs: list });
+const done = (conclusion) => reply({ status: 'completed', conclusion });
+
 test('main のビルドを起動して結果を待つ', async () => {
-  const { api, sent } = setup({ ...mainAt('m'), [RUNS]: runs([], [{ status: 'in_progress' }], [{ status: 'completed', conclusion: 'success' }]) });
-  assert.equal(await api.buildMain('m'), 'success');
+  const { api, sent } = setup({ [runsAt('m')]: seq(reply(), reply({ status: 'in_progress' }), done('success')) });
+  assert.equal(await api.buildMain(), 'success');
   assert.deepEqual(sent, [['POST', 'actions/workflows/build-apk.yml/dispatches', { ref: 'main' }]]);
 });
-for (const [conclusion, want] of [['failure', 'failure'], ['cancelled', 'cancelled'], ['timed_out', 'failure']])
-  test(`main のビルド結果: ${conclusion}`, async () => {
-    const { api } = setup({ ...mainAt('m'), [RUNS]: runs([{ status: 'completed', conclusion }]) });
-    assert.equal(await api.buildMain('m'), want);
+for (const conclusion of ['failure', 'timed_out', 'cancelled'])
+  test(`main が進んでいないのに ${conclusion} なら失敗`, async () => {
+    assert.equal(await setup({ [runsAt('m')]: done(conclusion) }).api.buildMain(), 'failure');
   });
-test('起動前に main が進んだら置き換わったとみなす', async () => {
-  assert.equal(await setup({ ...mainAt('newer'), [RUNS]: runs([]) }).api.buildMain('m'), 'cancelled');
-});
+for (const [conclusion, want] of [['success', 'success'], ['failure', 'failure']])
+  test(`新しいビルドに置き換わったら、その結果まで待つ: ${conclusion}`, async () => {
+    const { api } = setup({ 'commits/main': seq({ sha: 'm' }, { sha: 'n' }),
+      [runsAt('m')]: done('cancelled'), [runsAt('n')]: seq(reply({ status: 'in_progress' }), done(conclusion)) });
+    assert.equal(await api.buildMain(), want);
+  });
 test('ビルドが終わらなければ失敗とみなす', async () => {
-  assert.equal(await setup({ ...mainAt('m'), [RUNS]: runs([]) }).api.buildMain('m'), 'failure');
+  assert.equal(await setup({ [runsAt('m')]: reply() }).api.buildMain(), 'failure');
 });

@@ -49,10 +49,10 @@ export function createApi({ gh, repo, sleep = (ms) => new Promise((r) => setTime
   const buildOf = async (ref) =>
     latestBuild((await gh(`commits/${ref}/check-runs?check_name=build&per_page=100`)).check_runs);
 
-  const mainBuildOf = async () => {
+  const mainBuild = async () => {
     const { sha } = await gh('commits/main');
     const { workflow_runs: runs } = await gh(`${WORKFLOW}/runs?branch=main&head_sha=${sha}&per_page=1`);
-    return stateOfRun(runs[0]);
+    return { sha, state: stateOfRun(runs[0]) };
   };
 
   const aiReviewOf = async (sha) => {
@@ -94,12 +94,12 @@ export function createApi({ gh, repo, sleep = (ms) => new Promise((r) => setTime
       const pull = await gh(`pulls/${number}`);
       const headSha = pull.head.sha;
       const [owner, name] = repo.split('/');
-      const [compare, files, build, aiReview, mainBuild, comments, threads] = await Promise.all([
+      const [compare, files, build, aiReview, main, comments, threads] = await Promise.all([
         gh(`compare/main...${headSha}`),
         gh(`pulls/${number}/files?per_page=100`, { paginate: true }),
         buildOf(headSha),
         aiReviewOf(headSha),
-        mainBuildOf(),
+        mainBuild(),
         gh(`issues/${number}/comments?per_page=100`, { paginate: true }),
         gh('graphql', { body: {
           query: `query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){
@@ -119,7 +119,7 @@ export function createApi({ gh, repo, sleep = (ms) => new Promise((r) => setTime
         behindBy: compare.behind_by,
         build,
         aiReview,
-        mainBuild,
+        mainBuild: main.state,
         codex: parseCodex(comments.map((c) => ({ login: c.user?.login, body: c.body ?? '' }))),
         unresolvedThreads: nodes.filter((t) => !t.isResolved).length,
         threadsComplete: !pageInfo.hasNextPage,
@@ -142,17 +142,15 @@ export function createApi({ gh, repo, sleep = (ms) => new Promise((r) => setTime
       return result.sha;
     },
 
-    // GITHUB_TOKEN でのマージでは push のワークフローが動かないため、自分で起動する
-    async buildMain(sha) {
+    // GITHUB_TOKEN でのマージでは push のワークフローが動かないため、自分で起動する。
+    // 待つ間に main が進むと古いビルドは止められるので、いまの main のビルドが終わるまで見届ける。
+    async buildMain() {
       await gh(`${WORKFLOW}/dispatches`, { method: 'POST', body: { ref: 'main' } });
       for (let i = 0; i < POLL_LIMIT; i++) {
         await sleep(POLL_MS);
-        const [run] = (await gh(`${WORKFLOW}/runs?event=workflow_dispatch&head_sha=${sha}&per_page=1`)).workflow_runs;
-        if (run?.status === 'completed') {
-          return ['success', 'cancelled'].includes(run.conclusion) ? run.conclusion : 'failure';
-        }
-        // 起動より先に main が進んでいたら、新しい方のビルドに任せる
-        if (!run && (await gh('commits/main')).sha !== sha) return 'cancelled';
+        const { sha, state } = await mainBuild();
+        if (state === 'success') return state;
+        if (state === 'failure' && (await gh('commits/main')).sha === sha) return state;
       }
       return 'failure';
     },

@@ -30,7 +30,7 @@ test('on なら調べた SHA でマージする', async () => {
   const f = fake();
   assert.deepEqual(await f.run(), { merged: 1 });
   assert.deepEqual(f.calls.merge, [[1, 'abc']]);
-  assert.deepEqual(f.calls.buildMain, [['merged-sha']]);
+  assert.deepEqual(f.calls.buildMain, [[]]);
   assert.equal(f.calls.openIssue.length, 0);
 });
 
@@ -84,10 +84,4 @@ test('main のビルドを確認できないときも Issue を作る', async ()
   const f = fake({ buildMain: async () => { throw new Error('HTTP 500'); } });
   await assert.rejects(f.run(), /main/);
   assert.equal(f.calls.openIssue.length, 1);
-});
-
-test('新しいビルドに置き換わったときは失敗にしない', async () => {
-  const f = fake({ build: 'cancelled' });
-  assert.deepEqual(await f.run(), { merged: 1 });
-  assert.equal(f.calls.openIssue.length, 0);
 });

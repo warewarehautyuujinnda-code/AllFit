@@ -18,7 +18,6 @@ const text = {
 export async function processPulls({ api, mode, log }) {
   const errors = [];
   let merged = null;
-  let mergedSha = null;
 
   for (const number of await api.listCandidates()) {
     try {
@@ -34,7 +33,7 @@ export async function processPulls({ api, mode, log }) {
         continue;
       }
       try {
-        mergedSha = await api.merge(number, s.headSha);
+        await api.merge(number, s.headSha);
         merged = number;
       } catch (e) {
         await api.comment(number, text.block(s, [`GitHub がマージを受け付けなかった: ${e.message}`]));
@@ -48,9 +47,9 @@ export async function processPulls({ api, mode, log }) {
   }
 
   if (merged !== null) {
-    const result = await api.buildMain(mergedSha).catch((e) => `確認できない: ${e.message}`);
+    const result = await api.buildMain().catch((e) => `確認できない: ${e.message}`);
     log(`main のビルド: ${result}`);
-    if (result !== 'success' && result !== 'cancelled') {
+    if (result !== 'success') {
       errors.push(`#${merged} のマージ後、main のビルドが成功していない（${result}）`);
       await api.openIssue(
         `main のビルドが失敗: #${merged} を自動マージした後`,
