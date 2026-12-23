@@ -11,6 +11,7 @@ import com.hinata.fitlog.data.entity.WeeklyPlanEntity
 import com.hinata.fitlog.data.entity.WeeklyStrengthTargetEntity
 import com.hinata.fitlog.data.isoNow
 import com.hinata.fitlog.domain.BodyPart
+import com.hinata.fitlog.domain.InputDraft
 import com.hinata.fitlog.domain.SetValues
 import com.hinata.fitlog.domain.StrengthPlanProgress
 import com.hinata.fitlog.domain.parseOptionalDouble
@@ -49,6 +50,15 @@ data class SetDraft(
 class StrengthViewModel(app: Application) : AndroidViewModel(app) {
     private val repository = (app as FitLogApp).strengthRepository
     private val planRepository = (app as FitLogApp).planRepository
+    private val draftStore = (app as FitLogApp).inputDraftStore
+
+    /** セット間の休憩タイマー */
+    val restTimer = (app as FitLogApp).restTimer
+
+    /** 保存していない入力途中の内容。無ければ null */
+    fun loadDraft(ex: String): InputDraft? = draftStore.load(ex)
+
+    fun saveDraft(ex: String, draft: InputDraft?) = draftStore.save(ex, draft)
 
     /** 保存済みの記録とセットごとの内訳（日付降順）。DBの変更に追従する */
     val items: StateFlow<List<StrengthRecordWithSets>> = repository.observeAll()

@@ -150,7 +150,7 @@ fun StrengthScreen(
 
     // セット入力画面の「戻る」（Android の戻る・画面左上の戻る）。
     // ホームのおすすめから開いたときはホームへ、筋トレタブの種目選択から開いたときはこれまでどおり種目選択へ戻す。
-    // 入力途中の内容は、これまでの「戻る」と同じく確認なしで閉じる
+    // 入力途中の内容は残っていて、開き直すと続きから入力できる（InputDraftStore）
     fun leaveInput(current: StrengthRoute.Input) {
         if (current.openedFromHome) {
             // 次に筋トレタブを開いたときは、いつもどおりカレンダーから始まるようにしておく
@@ -255,6 +255,7 @@ fun StrengthScreen(
             } else {
                 current.ref
             }
+            val draft = remember(ref.ex, current.requestId) { viewModel.loadDraft(ref.ex) }
             SetInputScreen(
                 ref = ref,
                 date = selectedDate,
@@ -267,6 +268,9 @@ fun StrengthScreen(
                 weekTarget = weekTargets.firstOrNull { it.exerciseName.trim() == ref.ex.trim() },
                 recommendation = current.recommendation,
                 initialSets = current.prefill,
+                draft = draft,
+                onDraftChange = { viewModel.saveDraft(ref.ex, it) },
+                restTimer = viewModel.restTimer,
                 formKey = current.requestId,
                 snackbarHostState = snackbarHostState,
                 onDateChange = { selectedDate = it },
@@ -279,7 +283,10 @@ fun StrengthScreen(
                         sets = sets,
                         memo = memo,
                     )
-                    if (ok) route = StrengthRoute.Calendar
+                    if (ok) {
+                        viewModel.saveDraft(ref.ex, null)
+                        route = StrengthRoute.Calendar
+                    }
                     scope.launch {
                         snackbarHostState.showSnackbar(
                             if (ok) "保存しました"

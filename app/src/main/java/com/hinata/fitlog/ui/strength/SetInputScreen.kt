@@ -17,8 +17,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalIconToggleButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -28,46 +30,65 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateList
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.toMutableStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.hinata.fitlog.data.RestTimer
 import com.hinata.fitlog.data.entity.StrengthRecordWithSets
 import com.hinata.fitlog.data.entity.WeeklyStrengthTargetEntity
+import com.hinata.fitlog.domain.DraftSet
 import com.hinata.fitlog.domain.ExerciseRef
+import com.hinata.fitlog.domain.InputDraft
 import com.hinata.fitlog.domain.bodyPartLabel
+import com.hinata.fitlog.domain.fillFromLast
 import com.hinata.fitlog.domain.formatAmount
 import com.hinata.fitlog.ui.common.DatePickerField
+import kotlinx.coroutines.flow.drop
 
 /** 入力中の1セット分の状態。重量・回数・RPE はどれも任意 */
-private class SetInput(weight: String = "", reps: String = "", rpe: String = "") {
+private class SetInput(weight: String = "", reps: String = "", rpe: String = "", done: Boolean = false) {
+    constructor(draft: DraftSet) : this(draft.weight, draft.reps, draft.rpe, draft.done)
+
     var weight by mutableStateOf(weight)
     var reps by mutableStateOf(reps)
     var rpe by mutableStateOf(rpe)
+
+    /** 完了の印。保存する記録には入らない */
+    var done by mutableStateOf(done)
+
+    fun toDraft() = DraftSet(weight, reps, rpe, done)
 }
 
 /**
- * 入力中のセット一覧を Bundle に安全なフラットな文字列リスト（1セット=3要素）として保存する。
+ * 入力中のセット一覧を Bundle に安全なフラットな文字列リスト（1セット=4要素）として保存する。
  * タブ切替・画面回転・プロセス再生成が起きても、入力途中の重量・回数・RPE が消えないようにする。
  */
 private val SetInputsSaver = listSaver<SnapshotStateList<SetInput>, String>(
-    save = { list -> list.flatMap { listOf(it.weight, it.reps, it.rpe) } },
+    save = { list -> list.flatMap { listOf(it.weight, it.reps, it.rpe, it.done.toString()) } },
     restore = { flat ->
-        val restored = flat.chunked(3).map { chunk ->
+        val restored = flat.chunked(4).map { chunk ->
             SetInput(
                 weight = chunk.getOrElse(0) { "" },
                 reps = chunk.getOrElse(1) { "" },
                 rpe = chunk.getOrElse(2) { "" },
+                done = chunk.getOrNull(3).toBoolean(),
             )
         }
         (restored.ifEmpty { listOf(SetInput()) }).toMutableStateList()
@@ -91,6 +112,11 @@ private val SetInputsSaver = listSaver<SnapshotStateList<SetInput>, String>(
  * おすすめの一言（[recommendation]）を目安として出す。入れてあるのは入力欄の値だけで、保存するまで記録は増えない。
  *
  * @param initialSets 開いたときに入れておくセット。空なら空欄の1行で始まる
+ * 入力した内容は、保存するまで途中の内容（[InputDraft]）として残り、開き直すと続きから入力できる。
+ *
+ * @param draft 前に開いたときの途中の内容。あれば [initialSets] より優先する
+ * @param onDraftChange 入力が変わるたびに呼ぶ。最初の状態に戻ったら null
+ * @param restTimer 休憩タイマー。null なら、セットの完了とタイマーを出さない
  * @param initialMemo 開いたときに入れておくメモ
  * @param isEditing 保存済みの記録を直すとき true
  * @param formKey 入力欄を入れ直すきっかけ。同じ種目でも、この値が変わると [initialSets] で入れ直す
@@ -112,14 +138,36 @@ fun SetInputScreen(
     initialSets: List<SetDraft> = emptyList(),
     initialMemo: String = "",
     isEditing: Boolean = false,
+    draft: InputDraft? = null,
+    onDraftChange: (InputDraft?) -> Unit = {},
+    restTimer: RestTimer? = null,
     formKey: Long = 0L,
 ) {
-    val sets = rememberSaveable(ref.ex, formKey, saver = SetInputsSaver) {
-        initialSets.map { SetInput(weight = it.weight, reps = it.reps, rpe = it.rpe) }
-            .ifEmpty { listOf(SetInput()) }
-            .toMutableStateList()
+    val initial = remember(ref.ex, formKey) {
+        InputDraft(
+            sets = initialSets.map { DraftSet(it.weight, it.reps, it.rpe) }.ifEmpty { listOf(DraftSet()) },
+            memo = initialMemo,
+        )
     }
-    var memo by rememberSaveable(ref.ex, formKey) { mutableStateOf(initialMemo) }
+    val sets = rememberSaveable(ref.ex, formKey, saver = SetInputsSaver) {
+        (draft ?: initial).sets.map(::SetInput).toMutableStateList()
+    }
+    var memo by rememberSaveable(ref.ex, formKey) { mutableStateOf((draft ?: initial).memo) }
+    var confirmUnfinished by remember { mutableStateOf(false) }
+
+    fun replaceSets(new: List<DraftSet>) {
+        sets.clear()
+        sets.addAll(new.map(::SetInput))
+    }
+
+    fun save(target: List<SetInput>) = onSave(target.map { SetDraft(it.weight, it.reps, it.rpe) }, memo)
+
+    LaunchedEffect(ref.ex, formKey) {
+        snapshotFlow { InputDraft(sets.map { it.toDraft() }, memo) }
+            // 開いただけでは残さない
+            .drop(1)
+            .collect { onDraftChange(it.takeIf { now -> now != initial }) }
+    }
 
     Scaffold(
         topBar = {
@@ -220,11 +268,44 @@ fun SetInputScreen(
                 modifier = Modifier.padding(top = 4.dp),
             )
 
+            if (draft != null) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "前に入力した途中の内容から続けています",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(onClick = {
+                        replaceSets(initial.sets)
+                        memo = initial.memo
+                    }) { Text("最初からやり直す") }
+                }
+            }
+
             DatePickerField(
                 value = date,
                 onValueChange = onDateChange,
                 modifier = Modifier.padding(top = 16.dp),
             )
+
+            if (!isEditing && !lastRecord?.sets.isNullOrEmpty()) {
+                OutlinedButton(
+                    onClick = { replaceSets(fillFromLast(sets.map { it.toDraft() }, lastRecord!!.sets)) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 12.dp),
+                ) { Text("前回と同じ重量・回数を入れる") }
+            }
+
+            if (restTimer != null) {
+                RestTimerBar(restTimer, modifier = Modifier.padding(top = 12.dp))
+                Text(
+                    "セットの番号を押すと完了（✓）になり、休憩を計り始めます",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
 
             sets.forEachIndexed { index, set ->
                 Row(
@@ -233,12 +314,26 @@ fun SetInputScreen(
                         .fillMaxWidth()
                         .padding(top = 16.dp),
                 ) {
-                    Text(
-                        "${index + 1}",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(end = 8.dp),
-                    )
+                    if (restTimer != null) {
+                        FilledTonalIconToggleButton(
+                            checked = set.done,
+                            onCheckedChange = { done ->
+                                set.done = done
+                                if (done) restTimer.start()
+                            },
+                            modifier = Modifier
+                                .padding(end = 4.dp)
+                                .size(40.dp)
+                                .semantics { contentDescription = "${index + 1}セット目を完了にする" },
+                        ) { Text(if (set.done) "✓" else "${index + 1}") }
+                    } else {
+                        Text(
+                            "${index + 1}",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(end = 8.dp),
+                        )
+                    }
                     OutlinedTextField(
                         value = set.weight,
                         onValueChange = { set.weight = it },
@@ -311,7 +406,7 @@ fun SetInputScreen(
             )
 
             Button(
-                onClick = { onSave(sets.map { SetDraft(it.weight, it.reps, it.rpe) }, memo) },
+                onClick = { if (sets.any { it.done } && sets.any { !it.done }) confirmUnfinished = true else save(sets) },
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = 16.dp),
@@ -319,6 +414,28 @@ fun SetInputScreen(
                 Text(if (isEditing) "変更を保存" else "保存")
             }
         }
+    }
+
+    // おすすめや前回の内容を入れたまま、やらなかったセットまで記録しないように確かめる
+    if (confirmUnfinished) {
+        val finished = sets.filter { it.done }
+        AlertDialog(
+            onDismissRequest = { confirmUnfinished = false },
+            title = { Text("完了にしていないセットがあります") },
+            text = { Text("${sets.size}セットのうち、完了にしたのは${finished.size}セットです。") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmUnfinished = false
+                    save(finished)
+                }) { Text("完了した${finished.size}セットだけ保存") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    confirmUnfinished = false
+                    save(sets)
+                }) { Text("すべて保存") }
+            },
+        )
     }
 }
 

@@ -14,6 +14,8 @@
       ・体重と筋トレの記録の写しを、自宅のラズパイ（FitLog サーバー。インターネットには非公開）へ送る（ServerSync）
       それ以外の外部へ記録データは送らない。
     -->
+    <!-- 筋トレの休憩タイマーが終わったときの振動 -->
+    <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 

@@ -6,7 +6,9 @@ import com.hinata.fitlog.data.FitLogRepository
 import com.hinata.fitlog.data.GoogleHealthData
 import com.hinata.fitlog.data.GoogleHealthRules
 import com.hinata.fitlog.data.GoogleHealthStore
+import com.hinata.fitlog.data.InputDraftStore
 import com.hinata.fitlog.data.PlanRepository
+import com.hinata.fitlog.data.RestTimer
 import com.hinata.fitlog.data.RunningRepository
 import com.hinata.fitlog.data.ServerSync
 import com.hinata.fitlog.data.ServerSyncStore
@@ -47,6 +49,12 @@ class FitLogApp : Application() {
 
     /** 表示するタブの保存先。設定タブと下部ナビゲーションの両方から同じ値を読む */
     val tabVisibilityStore: TabVisibilityStore by lazy { TabVisibilityStore(this) }
+
+    /** 筋トレの入力途中の内容 */
+    val inputDraftStore: InputDraftStore by lazy { InputDraftStore(this) }
+
+    /** 筋トレの休憩タイマー。画面を移っても計り続けるよう、アプリ全体で1つだけ持つ */
+    val restTimer: RestTimer by lazy { RestTimer(this) }
 
     val planRepository: PlanRepository by lazy { PlanRepository(database) }
 
