@@ -14,6 +14,10 @@ interface StrengthSetDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertAll(items: List<StrengthSetEntity>)
 
+    /** 記録の編集でセットを減らしたとき、余った分だけを消す */
+    @Query("DELETE FROM strength_set WHERE id IN (:ids)")
+    suspend fun deleteByIds(ids: List<String>)
+
     @Query("DELETE FROM strength_set WHERE recordId IN (:recordIds)")
     suspend fun deleteByRecordIds(recordIds: List<String>)
 }

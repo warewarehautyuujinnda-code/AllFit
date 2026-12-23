@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.hinata.fitlog.data.entity.WeightEntity
 import com.hinata.fitlog.domain.formatAmount
+import com.hinata.fitlog.domain.inputTextOf
 import com.hinata.fitlog.ui.common.DatePickerField
 import com.hinata.fitlog.ui.common.DateUtil
 import com.hinata.fitlog.ui.common.rememberRecordDate
@@ -59,6 +60,7 @@ fun WeightScreen(viewModel: WeightViewModel = viewModel()) {
     var date by rememberRecordDate()
     var weight by rememberSaveable { mutableStateOf("") }
     var showGoalDialog by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf<WeightEntity?>(null) }
     // 記録が増えても入力欄が押し下げられないよう、一覧は既定で畳んでおく
     var historyExpanded by rememberSaveable { mutableStateOf(false) }
 
@@ -176,12 +178,21 @@ fun WeightScreen(viewModel: WeightViewModel = viewModel()) {
                         WeightRow(
                             item = item,
                             onDelete = { viewModel.delete(item) },
+                            onEdit = { editing = item },
                             modifier = Modifier.padding(top = 8.dp),
                         )
                     }
                 }
             }
         }
+    }
+
+    editing?.let { item ->
+        WeightEditDialog(
+            item = item,
+            onDismiss = { editing = null },
+            onSave = { newDate, text -> viewModel.update(item, newDate, text) },
+        )
     }
 
     if (showGoalDialog) {
@@ -192,6 +203,54 @@ fun WeightScreen(viewModel: WeightViewModel = viewModel()) {
             onClear = { viewModel.clearGoal() },
         )
     }
+}
+
+/**
+ * 保存済みの体重の編集ダイアログ。
+ * @param onSave 入力が数値として読めたら true を返す。false なら閉じずに入力し直させる
+ */
+@Composable
+private fun WeightEditDialog(
+    item: WeightEntity,
+    onDismiss: () -> Unit,
+    onSave: (date: String, weight: String) -> Boolean,
+) {
+    var date by remember { mutableStateOf(item.date) }
+    var text by remember { mutableStateOf(inputTextOf(item.weight)) }
+    var isError by remember { mutableStateOf(false) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("体重の記録を編集") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                DatePickerField(value = date, onValueChange = { date = it })
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = {
+                        text = it
+                        isError = false
+                    },
+                    label = { Text("体重 (kg)") },
+                    singleLine = true,
+                    isError = isError,
+                    supportingText = if (isError) {
+                        { Text("体重を数値で入力してください") }
+                    } else {
+                        null
+                    },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { if (onSave(date, text)) onDismiss() else isError = true }) { Text("保存") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("キャンセル") }
+        },
+    )
 }
 
 /**
@@ -259,11 +318,13 @@ private fun WeightGoalDialog(
 private fun WeightRow(
     item: WeightEntity,
     onDelete: () -> Unit,
+    onEdit: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     RecordCard(
         summary = "${item.date}　${formatAmount(item.weight)} kg",
         onDelete = onDelete,
+        onEdit = onEdit,
         modifier = modifier,
     ) {
         Row(

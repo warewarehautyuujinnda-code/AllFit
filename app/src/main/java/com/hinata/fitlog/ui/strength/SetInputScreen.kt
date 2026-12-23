@@ -91,6 +91,8 @@ private val SetInputsSaver = listSaver<SnapshotStateList<SetInput>, String>(
  * おすすめの一言（[recommendation]）を目安として出す。入れてあるのは入力欄の値だけで、保存するまで記録は増えない。
  *
  * @param initialSets 開いたときに入れておくセット。空なら空欄の1行で始まる
+ * @param initialMemo 開いたときに入れておくメモ
+ * @param isEditing 保存済みの記録を直すとき true
  * @param formKey 入力欄を入れ直すきっかけ。同じ種目でも、この値が変わると [initialSets] で入れ直す
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -108,15 +110,16 @@ fun SetInputScreen(
     onSave: (sets: List<SetDraft>, memo: String) -> Unit,
     recommendation: String? = null,
     initialSets: List<SetDraft> = emptyList(),
+    initialMemo: String = "",
+    isEditing: Boolean = false,
     formKey: Long = 0L,
 ) {
     val sets = rememberSaveable(ref.ex, formKey, saver = SetInputsSaver) {
-        // RPE はその場のきつさなので、おすすめから入れない
-        initialSets.map { SetInput(weight = it.weight, reps = it.reps) }
+        initialSets.map { SetInput(weight = it.weight, reps = it.reps, rpe = it.rpe) }
             .ifEmpty { listOf(SetInput()) }
             .toMutableStateList()
     }
-    var memo by rememberSaveable(ref.ex, formKey) { mutableStateOf("") }
+    var memo by rememberSaveable(ref.ex, formKey) { mutableStateOf(initialMemo) }
 
     Scaffold(
         topBar = {
@@ -129,7 +132,7 @@ fun SetInputScreen(
                                 .clip(CircleShape)
                                 .background(bodyPartColor(ref.part))
                         )
-                        Text(ref.ex, modifier = Modifier.padding(start = 8.dp))
+                        Text(if (isEditing) "${ref.ex} を編集" else ref.ex, modifier = Modifier.padding(start = 8.dp))
                     }
                 },
                 navigationIcon = {
@@ -313,7 +316,7 @@ fun SetInputScreen(
                     .fillMaxWidth()
                     .padding(top = 16.dp),
             ) {
-                Text("保存")
+                Text(if (isEditing) "変更を保存" else "保存")
             }
         }
     }

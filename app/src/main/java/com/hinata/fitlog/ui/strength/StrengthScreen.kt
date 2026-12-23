@@ -15,6 +15,8 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.hinata.fitlog.domain.BodyPart
 import com.hinata.fitlog.domain.ExerciseRef
+import com.hinata.fitlog.domain.inputTextOf
+import com.hinata.fitlog.domain.partOfExercise
 import com.hinata.fitlog.domain.partOfExerciseName
 import com.hinata.fitlog.ui.common.DateUtil
 import com.hinata.fitlog.ui.common.rememberRecordDate
@@ -44,12 +46,17 @@ private sealed interface StrengthRoute {
         val openedFromHome: Boolean = false,
     ) : StrengthRoute
 
+    /** 保存済みの記録の編集 */
+    data class Edit(val recordId: String) : StrengthRoute
+
     /** 種目別推移。[ex] が null なら「種目別推移」ボタンから来たことを表し、よくやる種目を出す */
     data class Trend(val ex: String?) : StrengthRoute
 
     /** じぶん研究所（FR-17） */
     data object Insight : StrengthRoute
 }
+
+private const val INVALID_SETS_MESSAGE = "重量・回数は正の数、RPE は 1〜10 で入力してください"
 
 /**
  * タブ切替（Navigation の saveState/restoreState）・画面回転・プロセス再生成をまたいで
@@ -71,6 +78,7 @@ private val StrengthRouteSaver = listSaver<StrengthRoute, String?>(
                 route.recommendation,
                 if (route.openedFromHome) "home" else "picker",
             )
+            is StrengthRoute.Edit -> listOf("edit", route.recordId)
             is StrengthRoute.Trend -> listOf("trend", route.ex)
             StrengthRoute.Insight -> listOf("insight")
         }
@@ -86,6 +94,7 @@ private val StrengthRouteSaver = listSaver<StrengthRoute, String?>(
                     openedFromHome = saved.getOrNull(5) == "home",
                 )
             } ?: StrengthRoute.Calendar
+            "edit" -> saved.getOrNull(1)?.let { StrengthRoute.Edit(it) } ?: StrengthRoute.Calendar
             "trend" -> StrengthRoute.Trend(saved.getOrNull(1))
             "insight" -> StrengthRoute.Insight
             else -> StrengthRoute.Calendar
@@ -177,6 +186,7 @@ fun StrengthScreen(
             onShowTrend = { ex -> route = StrengthRoute.Trend(ex) },
             onShowInsight = { route = StrengthRoute.Insight },
             onDeleteRecords = { ids -> viewModel.deleteRecords(ids) },
+            onEditRecord = { id -> route = StrengthRoute.Edit(id) },
         )
 
         StrengthRoute.Picker -> ExercisePickerScreen(
@@ -193,6 +203,40 @@ fun StrengthScreen(
             },
             onHideExercise = { name, part -> viewModel.hideExercise(name, part) },
         )
+
+        // アプリが作り直された直後は記録の読み込みが終わっていないので、届くまで何も出さない
+        is StrengthRoute.Edit -> items.firstOrNull { it.record.id == current.recordId }?.let { original ->
+            // カレンダーで選んでいる日とは別に持つ。やめて戻ったときに選択日が動かないようにするため
+            var editDate by rememberSaveable(current.recordId) { mutableStateOf(original.record.date) }
+            SetInputScreen(
+                ref = ExerciseRef(original.record.ex, partOfExercise(listOf(original))),
+                date = editDate,
+                description = null,
+                lastRecord = null,
+                lastMemoRecord = null,
+                weekTarget = null,
+                initialSets = original.sets.sortedBy { it.setIndex }.map { set ->
+                    SetDraft(
+                        weight = set.weight?.let(::inputTextOf).orEmpty(),
+                        reps = set.reps?.toString().orEmpty(),
+                        rpe = set.rpe?.let(::inputTextOf).orEmpty(),
+                    )
+                },
+                initialMemo = original.record.memo.orEmpty(),
+                isEditing = true,
+                snackbarHostState = snackbarHostState,
+                onDateChange = { editDate = it },
+                onBack = { route = StrengthRoute.Calendar },
+                onSave = { sets, memo ->
+                    val ok = viewModel.update(original, editDate, sets, memo)
+                    if (ok) {
+                        selectedDate = editDate
+                        route = StrengthRoute.Calendar
+                    }
+                    scope.launch { snackbarHostState.showSnackbar(if (ok) "変更を保存しました" else INVALID_SETS_MESSAGE) }
+                },
+            )
+        }
 
         is StrengthRoute.Trend -> ExerciseTrendScreen(
             records = items,
@@ -239,7 +283,7 @@ fun StrengthScreen(
                     scope.launch {
                         snackbarHostState.showSnackbar(
                             if (ok) "保存しました"
-                            else "重量・回数は正の数、RPE は 1〜10 で入力してください"
+                            else INVALID_SETS_MESSAGE
                         )
                     }
                 },
