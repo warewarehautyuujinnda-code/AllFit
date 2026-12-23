@@ -83,6 +83,7 @@ fun StrengthCalendarScreen(
     onShowTrend: (String?) -> Unit,
     onShowInsight: () -> Unit,
     onDeleteRecords: (List<String>) -> Unit,
+    onEditRecord: (String) -> Unit,
 ) {
     // 日付を選び直すたびにその月へ合わせる。前後の月めくりは選択日を変えないので状態が残る
     var visibleMonth by remember(selectedDate) { mutableStateOf(YearMonth.from(selectedDate)) }
@@ -259,6 +260,7 @@ fun StrengthCalendarScreen(
         ExerciseRecordsDialog(
             stats = stats,
             records = records.filter { it.record.id in stats.recordIds },
+            onEdit = onEditRecord,
             onDismiss = { detailExercise = null },
         )
     }
@@ -412,6 +414,7 @@ private fun MetricDivider() {
 private fun ExerciseRecordsDialog(
     stats: ExerciseStats,
     records: List<StrengthRecordWithSets>,
+    onEdit: (recordId: String) -> Unit,
     onDismiss: () -> Unit,
 ) {
     AlertDialog(
@@ -442,6 +445,7 @@ private fun ExerciseRecordsDialog(
                             modifier = Modifier.padding(start = 8.dp, top = 4.dp),
                         )
                     }
+                    TextButton(onClick = { onEdit(record.record.id) }) { Text("この記録を編集") }
                 }
             }
         },

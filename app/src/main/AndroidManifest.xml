@@ -9,6 +9,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
     <!-- Android 13+ で計測中の常駐通知を表示するために必要 -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- 筋トレの休憩タイマーが終わったときの振動 -->
+    <uses-permission android:name="android.permission.VIBRATE" />
     <!--
       ・記録詳細の経路図で、衛星写真の地図タイルを取得する
       ・体重と筋トレの記録の写しを、自宅のラズパイ（FitLog サーバー。インターネットには非公開）へ送る（ServerSync）

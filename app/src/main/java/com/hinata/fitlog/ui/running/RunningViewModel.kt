@@ -9,27 +9,20 @@ import com.hinata.fitlog.data.GoogleHealthStatusUi
 import com.hinata.fitlog.data.entity.RunningEntity
 import com.hinata.fitlog.data.entity.RunningPointEntity
 import com.hinata.fitlog.data.entity.RunningSplitEntity
-import com.hinata.fitlog.data.entity.WeeklyPlanEntity
 import com.hinata.fitlog.data.isoNow
 import com.hinata.fitlog.domain.GOOGLE_HEALTH_RUN_ID_PREFIX
 import com.hinata.fitlog.domain.RunHistory
 import com.hinata.fitlog.domain.RunningMetric
 import com.hinata.fitlog.domain.RunningTrend
 import com.hinata.fitlog.domain.RunningTrendPeriod
-import com.hinata.fitlog.domain.WeeklyRunningProgress
 import com.hinata.fitlog.domain.monthlyTotalDistance
 import com.hinata.fitlog.domain.parseOptionalDouble
 import com.hinata.fitlog.domain.parseRequiredDouble
 import com.hinata.fitlog.domain.runHistoryOf
-import com.hinata.fitlog.domain.runningDistanceOf
 import com.hinata.fitlog.domain.runningTrendOf
-import com.hinata.fitlog.domain.weekStartOf
-import com.hinata.fitlog.domain.weeklyPlanFor
 import com.hinata.fitlog.running.RunTrackState
 import com.hinata.fitlog.running.RunTracker
 import com.hinata.fitlog.ui.common.DateUtil
-import com.hinata.fitlog.ui.common.currentDateFlow
-import java.time.LocalDate
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -42,13 +35,12 @@ import kotlinx.coroutines.launch
 /**
  * ランニングの記録。GPS計測（[RunTracker]）と手入力の両方の保存・一覧の取得を担う。
  *
- * 一覧・週カレンダー・グラフ・今月の距離・今週の残り目標には、ラズパイから取った Google Health のラン
+ * 一覧・週カレンダー・グラフ・今月の距離には、ラズパイから取った Google Health のラン
  * （Fitbit Air の記録）も入れる。FitLog で記録したのと同じランは1回として数える（[runHistoryOf]）。
  */
 class RunningViewModel(app: Application) : AndroidViewModel(app) {
     private val fitLogApp = app as FitLogApp
     private val repository = fitLogApp.runningRepository
-    private val planRepository = fitLogApp.planRepository
 
     /** FitLog の記録と Google Health のランを合わせたもの。DBの変更・Google Health の更新に追従する */
     val history: StateFlow<RunHistory> = combine(repository.observeAll(), fitLogApp.googleHealthData) { local, gh ->
@@ -74,23 +66,6 @@ class RunningViewModel(app: Application) : AndroidViewModel(app) {
     fun refreshGoogleHealth() {
         fitLogApp.refreshFromServer(manual = true)
     }
-
-    private val currentDate = currentDateFlow()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LocalDate.now())
-
-    private val currentWeeklyPlan: StateFlow<WeeklyPlanEntity?> = combine(
-        planRepository.observeWeeklyPlans(), currentDate,
-    ) { plans, date -> weeklyPlanFor(plans, weekStartOf(date)) }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
-
-    /** 今週のラン距離目標に対する実績。目標が無い週は null */
-    val weeklyRunningProgress: StateFlow<WeeklyRunningProgress?> = combine(
-        currentWeeklyPlan, items,
-    ) { plan, records ->
-        plan?.targetRunningKm?.let { target ->
-            WeeklyRunningProgress(actualKm = runningDistanceOf(records, plan.weekStart), targetKm = target)
-        }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /** グラフの表示期間。デフォルトは直近3ヶ月 */
     private val _trendPeriod = MutableStateFlow(RunningTrendPeriod.THREE_MONTHS)

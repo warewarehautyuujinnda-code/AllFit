@@ -7,26 +7,19 @@ import com.hinata.fitlog.FitLogApp
 import com.hinata.fitlog.data.entity.ExerciseEntity
 import com.hinata.fitlog.data.entity.StrengthEntity
 import com.hinata.fitlog.data.entity.StrengthRecordWithSets
-import com.hinata.fitlog.data.entity.StrengthSetEntity
-import com.hinata.fitlog.data.entity.WeeklyPlanEntity
-import com.hinata.fitlog.data.entity.WeeklyStrengthTargetEntity
 import com.hinata.fitlog.data.isoNow
 import com.hinata.fitlog.domain.BodyPart
-import com.hinata.fitlog.domain.StrengthPlanProgress
+import com.hinata.fitlog.domain.InputDraft
+import com.hinata.fitlog.domain.SetValues
 import com.hinata.fitlog.domain.parseOptionalDouble
 import com.hinata.fitlog.domain.parseOptionalInt
 import com.hinata.fitlog.domain.parseOptionalRpe
-import com.hinata.fitlog.domain.strengthProgressOf
-import com.hinata.fitlog.domain.weekStartOf
-import com.hinata.fitlog.domain.weeklyPlanFor
-import com.hinata.fitlog.ui.common.currentDateFlow
-import java.time.LocalDate
+import com.hinata.fitlog.domain.setChangesOf
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -47,7 +40,15 @@ data class SetDraft(
  */
 class StrengthViewModel(app: Application) : AndroidViewModel(app) {
     private val repository = (app as FitLogApp).strengthRepository
-    private val planRepository = (app as FitLogApp).planRepository
+    private val draftStore = (app as FitLogApp).inputDraftStore
+
+    /** セット間の休憩タイマー */
+    val restTimer = (app as FitLogApp).restTimer
+
+    /** 保存していない入力途中の内容。無ければ null */
+    fun loadDraft(ex: String): InputDraft? = draftStore.load(ex)
+
+    fun saveDraft(ex: String, draft: InputDraft?) = draftStore.save(ex, draft)
 
     /** 保存済みの記録とセットごとの内訳（日付降順）。DBの変更に追従する */
     val items: StateFlow<List<StrengthRecordWithSets>> = repository.observeAll()
@@ -60,33 +61,6 @@ class StrengthViewModel(app: Application) : AndroidViewModel(app) {
     /** 種目の追加・編集・一覧からの削除の結果。画面側でスナックバーに出す */
     private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 1)
     val messages: SharedFlow<String> = _messages.asSharedFlow()
-
-    private val currentDate = currentDateFlow()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LocalDate.now())
-
-    /** 今週の計画。無い週は null */
-    private val currentPlan: StateFlow<WeeklyPlanEntity?> = combine(
-        planRepository.observeWeeklyPlans(), currentDate,
-    ) { plans, date -> weeklyPlanFor(plans, weekStartOf(date)) }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
-
-    private val strengthProgress: StateFlow<StrengthPlanProgress?> = combine(
-        currentPlan, planRepository.observeStrengthTargets(), items,
-    ) { plan, targets, records ->
-        plan?.let { strengthProgressOf(targets, records, it.weekStart) }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
-
-    /** 今週の計画のうち、まだ実施していない種目名（種目選択画面のバッジ表示に使う） */
-    val pendingExercises: StateFlow<Set<String>> = strengthProgress
-        .map { it?.pendingExercises?.toSet() ?: emptySet() }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
-
-    /** 今週の計画にある種目ごとの目標(reps/sets)。セット入力画面の目標表示に使う */
-    val weekTargets: StateFlow<List<WeeklyStrengthTargetEntity>> = combine(
-        currentPlan, planRepository.observeStrengthTargets(),
-    ) { plan, targets ->
-        plan?.let { p -> targets.filter { it.weekPlanId == p.weekStart } } ?: emptyList()
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     /**
      * 保存する。種目名とセット1件以上は必須。各セットの重量・回数は任意（自重トレ等）。
@@ -106,12 +80,7 @@ class StrengthViewModel(app: Application) : AndroidViewModel(app) {
         val ex = exText.trim()
         if (date.isBlank() || ex.isEmpty() || sets.isEmpty()) return false
 
-        val parsedSets = sets.map { draft ->
-            val weight = parseOptionalDouble(draft.weight) ?: return false
-            val reps = parseOptionalInt(draft.reps) ?: return false
-            val rpe = parseOptionalRpe(draft.rpe) ?: return false
-            Triple(weight.value, reps.value, rpe.value)
-        }
+        val parsedSets = parseSets(sets) ?: return false
 
         val record = StrengthEntity(
             date = date,
@@ -120,11 +89,32 @@ class StrengthViewModel(app: Application) : AndroidViewModel(app) {
             memo = memo.trim().ifEmpty { null },
             createdAt = isoNow(),
         )
-        val setEntities = parsedSets.mapIndexed { index, (weight, reps, rpe) ->
-            StrengthSetEntity(recordId = record.id, setIndex = index, weight = weight, reps = reps, rpe = rpe)
-        }
+        val setEntities = setChangesOf(record.id, current = emptyList(), edited = parsedSets).upserts
 
         viewModelScope.launch { repository.save(record, setEntities) }
+        return true
+    }
+
+    /** 数値として読めない入力が1つでもあれば null */
+    private fun parseSets(sets: List<SetDraft>): List<SetValues>? = sets.map { draft ->
+        SetValues(
+            weight = (parseOptionalDouble(draft.weight) ?: return null).value,
+            reps = (parseOptionalInt(draft.reps) ?: return null).value,
+            rpe = (parseOptionalRpe(draft.rpe) ?: return null).value,
+        )
+    }
+
+    /**
+     * 保存済みの記録の日付・セット・メモを直す。id・登録日時・種目・部位は元のまま残す
+     * （登録日時は「じぶん研究所」が時間帯と順番の判定に使うため）。
+     * @return 入力が正しく保存できたら true
+     */
+    fun update(original: StrengthRecordWithSets, date: String, sets: List<SetDraft>, memo: String): Boolean {
+        if (date.isBlank() || sets.isEmpty()) return false
+        val parsedSets = parseSets(sets) ?: return false
+        val record = original.record.copy(date = date, memo = memo.trim().ifEmpty { null })
+        val changes = setChangesOf(record.id, original.sets, parsedSets)
+        viewModelScope.launch { repository.update(record, changes) }
         return true
     }
 

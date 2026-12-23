@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -29,6 +30,7 @@ import com.hinata.fitlog.ui.theme.EspressoCard
  *
  * @param summary ダイアログに出す「何を消すのか」の1行説明
  * @param onDelete 削除するとき。null なら削除ボタンを出さない（Google Health の写しなど、FitLog では消せない記録）
+ * @param onEdit 編集するとき。null なら編集ボタンを出さない
  * @param content カード左側に表示する記録の中身
  */
 @Composable
@@ -36,6 +38,7 @@ fun RecordCard(
     summary: String,
     onDelete: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    onEdit: (() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
     var showConfirm by remember { mutableStateOf(false) }
@@ -53,6 +56,15 @@ fun RecordCard(
         ) {
             // 記録の中身が伸び縮みし、削除ボタンは常に右端の固定幅を保つ
             Box(modifier = Modifier.weight(1f)) { content() }
+            if (onEdit != null) {
+                IconButton(onClick = onEdit) {
+                    Icon(
+                        Icons.Outlined.Edit,
+                        contentDescription = "この記録を編集",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
             if (onDelete != null) {
                 IconButton(onClick = { showConfirm = true }) {
                     Icon(

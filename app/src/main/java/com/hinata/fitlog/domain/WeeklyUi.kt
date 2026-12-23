@@ -16,12 +16,10 @@ fun durationUntilNextDate(now: ZonedDateTime): Duration =
  * ここで弾くだけで履歴や集計には影響しない。
  * 部位タブには、まだ1回も記録していないが説明を書いて追加した種目も出す
  * （鉛筆ボタンで追加してすぐ画面を戻しても、種目が行方不明にならないようにするため）。
- * よくやる種目には未記録の計画種目を追加し、部位タブにはその部位だと判定できる計画種目だけを追加する。
  */
 fun exercisePickerRows(
     records: List<StrengthRecordWithSets>,
     selectedPart: BodyPart?,
-    plannedExercises: Set<String>,
     exercises: List<ExerciseEntity> = emptyList(),
 ): List<ExerciseRef> {
     val hidden = hiddenExerciseNames(exercises)
@@ -42,15 +40,7 @@ fun exercisePickerRows(
             .sortedBy { it.createdAt.orEmpty() }
             .map { ExerciseRef(it.name.trim(), selectedPart) }
     }
-    val existingNames = (base + defined).mapTo(mutableSetOf()) { it.ex }
-    val planned = plannedExercises
-        .map(String::trim)
-        .filter(String::isNotEmpty)
-        .distinct()
-        .filterNot { it in hidden }
-        .map { ExerciseRef(it, presetPartOf(it)) }
-        .filter { it.ex !in existingNames && (selectedPart == null || it.part == selectedPart) }
-    return base + defined + planned
+    return base + defined
 }
 
 /** 体重の現在値から減量目標までの差を、方向が分かる文言にする。 */
