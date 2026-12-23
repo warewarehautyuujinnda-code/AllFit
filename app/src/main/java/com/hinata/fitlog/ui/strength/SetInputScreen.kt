@@ -50,6 +50,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.hinata.fitlog.data.RestTimer
 import com.hinata.fitlog.data.entity.StrengthRecordWithSets
@@ -60,6 +61,7 @@ import com.hinata.fitlog.domain.InputDraft
 import com.hinata.fitlog.domain.bodyPartLabel
 import com.hinata.fitlog.domain.fillFromLast
 import com.hinata.fitlog.domain.formatAmount
+import com.hinata.fitlog.domain.rpeMeaning
 import com.hinata.fitlog.ui.common.DatePickerField
 import kotlinx.coroutines.flow.drop
 
@@ -263,8 +265,7 @@ fun SetInputScreen(
             }
 
             Text(
-                "重量・回数・RPE は空欄のままでも記録できます（自重トレなど）。" +
-                    "RPE はきつさの目安で、10 = もう1回もできない、9 = あと1回、8 = あと2回",
+                "重量・回数・RPE は空欄のままでも記録できます（自重トレなど）",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 4.dp),
@@ -308,6 +309,8 @@ fun SetInputScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+
+            RpeGuideBar(modifier = Modifier.padding(top = 12.dp))
 
             sets.forEachIndexed { index, set ->
                 Row(
@@ -379,6 +382,17 @@ fun SetInputScreen(
                             contentDescription = "${index + 1}セット目を削除",
                         )
                     }
+                }
+                rpeMeaning(set.rpe)?.let { meaning ->
+                    Text(
+                        "RPE ${set.rpe.trim()} ＝ $meaning",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        textAlign = TextAlign.End,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 2.dp, end = 48.dp),
+                    )
                 }
             }
 
