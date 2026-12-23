@@ -23,6 +23,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ShowChart
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Science
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -80,6 +81,7 @@ fun StrengthCalendarScreen(
     onSelectDate: (LocalDate) -> Unit,
     onAdd: () -> Unit,
     onShowTrend: (String?) -> Unit,
+    onShowInsight: () -> Unit,
     onDeleteRecords: (List<String>) -> Unit,
 ) {
     // 日付を選び直すたびにその月へ合わせる。前後の月めくりは選択日を変えないので状態が残る
@@ -197,6 +199,24 @@ fun StrengthCalendarScreen(
                             )
                         }
                     }
+                }
+            }
+
+            item {
+                OutlinedButton(
+                    onClick = onShowInsight,
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, EspressoColors.Border),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = EspressoColors.Surface,
+                        contentColor = EspressoColors.CreamText,
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 6.dp),
+                ) {
+                    Icon(Icons.Filled.Science, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Text("じぶん研究所", modifier = Modifier.padding(start = 4.dp))
                 }
             }
 

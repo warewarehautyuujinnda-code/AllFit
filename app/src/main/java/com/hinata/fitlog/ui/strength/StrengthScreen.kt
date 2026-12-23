@@ -45,6 +45,9 @@ private sealed interface StrengthRoute {
 
     /** 種目別推移。[ex] が null なら「種目別推移」ボタンから来たことを表し、よくやる種目を出す */
     data class Trend(val ex: String?) : StrengthRoute
+
+    /** じぶん研究所（FR-17） */
+    data object Insight : StrengthRoute
 }
 
 /**
@@ -68,6 +71,7 @@ private val StrengthRouteSaver = listSaver<StrengthRoute, String?>(
                 if (route.openedFromHome) "home" else "picker",
             )
             is StrengthRoute.Trend -> listOf("trend", route.ex)
+            StrengthRoute.Insight -> listOf("insight")
         }
     },
     restore = { saved ->
@@ -82,6 +86,7 @@ private val StrengthRouteSaver = listSaver<StrengthRoute, String?>(
                 )
             } ?: StrengthRoute.Calendar
             "trend" -> StrengthRoute.Trend(saved.getOrNull(1))
+            "insight" -> StrengthRoute.Insight
             else -> StrengthRoute.Calendar
         }
     },
@@ -169,6 +174,7 @@ fun StrengthScreen(
             onSelectDate = { selectedDate = it.toString() },
             onAdd = { route = StrengthRoute.Picker },
             onShowTrend = { ex -> route = StrengthRoute.Trend(ex) },
+            onShowInsight = { route = StrengthRoute.Insight },
             onDeleteRecords = { ids -> viewModel.deleteRecords(ids) },
         )
 
@@ -193,6 +199,8 @@ fun StrengthScreen(
             initialExercise = current.ex,
             onBack = { route = StrengthRoute.Calendar },
         )
+
+        StrengthRoute.Insight -> InsightScreen(onBack = { route = StrengthRoute.Calendar })
 
         is StrengthRoute.Input -> {
             // おすすめから来たときは種目名しか分からないので、種目の定義 → 記録 → プリセットの順に部位を引く。
