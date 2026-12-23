@@ -8,6 +8,8 @@ import com.hinata.fitlog.data.entity.RunningSplitEntity
 import com.hinata.fitlog.data.entity.StrengthEntity
 import com.hinata.fitlog.data.entity.StrengthSetEntity
 import com.hinata.fitlog.data.entity.WeightEntity
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 
 /**
@@ -41,6 +43,13 @@ data class FitLogBackup(
      * 「その種目がどういうものか」を突き合わせて読めるようにここに含める。
      */
     val exercise: List<ExerciseEntity> = emptyList(),
+    /**
+     * 目標体重(kg)。未設定なら項目ごと書かない。
+     * ラズパイへ送る写し（[FitLogRepository.exportForServer]）には入れないので、送る形が変わらないようにするため。
+     */
+    @OptIn(ExperimentalSerializationApi::class)
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val weightGoalKg: Double? = null,
 ) {
     /** 収録されている記録の総件数（内訳は記録そのものではないため件数には含めない） */
     val totalCount: Int
