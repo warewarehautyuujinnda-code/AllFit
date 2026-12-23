@@ -105,7 +105,7 @@ private val StrengthRouteSaver = listSaver<StrengthRoute, String?>(
 /**
  * @param inputRequest ホームの「今日のおすすめ」から届いた、セット入力画面を開く頼み。無ければ null
  * @param onInputRequestHandled [inputRequest] を受け取って画面を切り替えたら呼ぶ（同じ頼みで二度開かないよう消してもらう）
- * @param onBackToHome ホームのおすすめから開いたセット入力画面で「戻る」を押したときに呼ぶ（ホームへ戻してもらう）
+ * @param onBackToHome ホームのおすすめから開いたセット入力画面で「戻る」を押したときと、今日の記録を保存したときに呼ぶ（ホームへ戻してもらう）
  */
 @Composable
 fun StrengthScreen(
@@ -280,6 +280,12 @@ fun StrengthScreen(
                     )
                     if (ok) {
                         viewModel.saveDraft(ref.ex, null)
+                        if (current.openedFromHome && selectedDate == DateUtil.today()) {
+                            // 続けて次のおすすめを選べるようホームへ戻る。保存できたことは、ホームの「✓ 済み」で分かる
+                            leaveInput(current)
+                            return@SetInputScreen
+                        }
+                        // 日付を変えて保存したときは「✓ 済み」が付かないので、その日のカレンダーを見せる
                         route = StrengthRoute.Calendar
                     }
                     scope.launch {

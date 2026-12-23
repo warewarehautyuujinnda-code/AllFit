@@ -12,6 +12,7 @@ import com.hinata.fitlog.domain.TodayMenu
 import com.hinata.fitlog.domain.todayMenuOf
 import com.hinata.fitlog.domain.TrendPeriod
 import com.hinata.fitlog.domain.WeightTrend
+import com.hinata.fitlog.domain.exercisesDoneOn
 import com.hinata.fitlog.domain.homeSummaryOf
 import com.hinata.fitlog.domain.weightTrendOf
 import com.hinata.fitlog.ui.common.DateUtil
@@ -97,6 +98,10 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     fun onMenuChoice(choice: MenuChoice) = menuChoiceStore.save(choice, LocalDate.now())
+
+    /** 今日もう記録した種目。端末の記録で判定するので、家の外でもすぐ変わる */
+    val doneToday: StateFlow<Set<String>> = combine(db.strengthDao().observeAll(), currentDate, ::exercisesDoneOn)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
 
     /** 「更新」ボタン。記録を送ってから（変わっていれば）、Google Health の写しと今日のおすすめを取り直す */
     fun refreshRecommendation() {

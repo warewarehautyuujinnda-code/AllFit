@@ -164,7 +164,7 @@ fun FitLogAppRoot() {
                     StrengthScreen(
                         inputRequest = strengthInputRequest,
                         onInputRequestHandled = { strengthInputRequest = null },
-                        // おすすめから開いた記録画面の「戻る」。筋トレタブのカレンダーで「戻る」を押したときと同じく、
+                        // おすすめから開いた記録画面の「戻る」と保存。筋トレタブのカレンダーで「戻る」を押したときと同じく、
                         // ひとつ前（ホーム）へ戻す。ホームが下に無いときだけ、ホームのタブへ移る
                         onBackToHome = {
                             if (!navController.popBackStack()) navController.navigateToTab(Destination.HOME)
