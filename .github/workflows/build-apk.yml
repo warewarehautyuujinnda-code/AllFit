@@ -24,6 +24,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # 自動マージの判定（.github/merge-gate）が壊れていないことを、時間のかかるビルドの前に確かめる
+      - name: Run merge gate tests
+        run: node --test .github/merge-gate/*.test.mjs
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
