@@ -24,6 +24,24 @@ enum class HomeCheck {
     NO_ANSWER,
 }
 
+/** 記録の写しを送ろうとした結果の種類。[ServerSync.sync] が返す */
+enum class SyncOutcome {
+    /** 送れた */
+    SENT,
+
+    /** 前回送れたときから変わっていないので、送る必要が無かった */
+    UNCHANGED,
+
+    /** 送り先が未設定、または Wi-Fi ではないので、送ろうとしなかった */
+    SKIPPED,
+
+    /** 送ろうとしたが送れなかった */
+    FAILED,
+}
+
+/** @param message 画面に出す文言 */
+data class SyncResult(val outcome: SyncOutcome, val message: String)
+
 /**
  * 自宅サーバー（ラズパイ）へ送るときの、Android に依存しない決まりごと。
  * JVM の単体テスト（ServerSyncRulesTest）でそのまま確かめられるように、ここにまとめてある。
@@ -101,6 +119,21 @@ object ServerSyncRules {
         if (trimmed.isEmpty()) return null
         return if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) trimmed else "http://$trimmed"
     }
+
+    /**
+     * 「今日のおすすめ」を取りに行ってよいか。ラズパイに今の記録がそろっているときだけ true。
+     * 今日の記録が抜けた判定を、今日の分として出さないため（Issue #123）。
+     */
+    fun canFetchJudgment(outcome: SyncOutcome): Boolean =
+        outcome == SyncOutcome.SENT || outcome == SyncOutcome.UNCHANGED
+
+    /** 記録を送れず、おすすめを取り直さなかったときにホームへ出す一言。送ろうとしていなければ null */
+    fun judgmentSkippedMessage(result: SyncResult): String? =
+        if (result.outcome == SyncOutcome.FAILED) {
+            "今日の記録をまだ送れていないので、おすすめは更新していません。${result.message}"
+        } else {
+            null
+        }
 
     /** 記録を送る先（サーバーの POST /api/manual） */
     fun manualUrl(base: String): String = "${base.trimEnd('/')}/api/manual"

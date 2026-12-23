@@ -11,6 +11,7 @@ import com.hinata.fitlog.data.PlanRepository
 import com.hinata.fitlog.data.RestTimer
 import com.hinata.fitlog.data.RunningRepository
 import com.hinata.fitlog.data.ServerSync
+import com.hinata.fitlog.data.ServerSyncRules
 import com.hinata.fitlog.data.ServerSyncStore
 import com.hinata.fitlog.data.StrengthRepository
 import com.hinata.fitlog.data.TabVisibilityStore
@@ -103,7 +104,7 @@ class FitLogApp : Application() {
      *
      * 1. 記録の写しを送る（変わっていれば）
      * 2. Google Health の食事・運動の写しを取る（ラズパイがその場で Google Health から取り直してから返す）
-     * 3. 今日のおすすめを取る
+     * 3. 今日のおすすめを取る（1 で送れなかったときは取らず、前に取れたものを出したままにする）
      *
      * この順にすることで、おすすめが今日の記録・今日の食事まで入った判定になる。
      * 自動（[manual] = false）は Wi-Fi のときだけ取りに行く。すでに動いている途中なら何もしない。
@@ -112,9 +113,13 @@ class FitLogApp : Application() {
         if (!_serverRefreshing.compareAndSet(false, true)) return
         applicationScope.launch {
             try {
-                serverSync.sync(manual = false)
+                val sent = serverSync.sync(manual = false, requireWifi = !manual)
                 serverSync.fetchGoogleHealth(manual = manual)
-                serverSync.fetchJudgment(manual = manual)
+                if (ServerSyncRules.canFetchJudgment(sent.outcome)) {
+                    serverSync.fetchJudgment(manual = manual)
+                } else {
+                    ServerSyncRules.judgmentSkippedMessage(sent)?.let(serverSyncStore::recordJudgmentFailure)
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
