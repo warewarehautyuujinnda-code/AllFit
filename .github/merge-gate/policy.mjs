@@ -9,7 +9,6 @@ const TESTS = 'app/src/test/java/com/hinata/fitlog/';
  */
 export const AUTO_SOURCES = [
   'domain/PersonalInsights',
-  'domain/PlanProgress',
   'domain/RunningStats',
   'domain/Stats',
   'domain/TrendPeriod',
