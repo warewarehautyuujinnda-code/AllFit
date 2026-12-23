@@ -14,7 +14,12 @@ data class DraftSet(
 
 /** セット入力画面の、まだ保存していない内容 */
 @Serializable
-data class InputDraft(val sets: List<DraftSet>, val memo: String = "")
+data class InputDraft(
+    val sets: List<DraftSet>,
+    val memo: String = "",
+    /** 記録する日（yyyy-MM-dd）。残さないと、別の日の分として入力した続きが今日の記録になってしまう */
+    val date: String? = null,
+)
 
 /** 最後に触ってからこれだけたった途中の内容は、別の日のトレーニングとみなして使わない */
 private const val DRAFT_KEEP_MS = 6 * 60 * 60 * 1000L

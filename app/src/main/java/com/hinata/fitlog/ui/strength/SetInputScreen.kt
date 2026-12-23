@@ -37,6 +37,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -162,11 +163,12 @@ fun SetInputScreen(
 
     fun save(target: List<SetInput>) = onSave(target.map { SetDraft(it.weight, it.reps, it.rpe) }, memo)
 
+    val currentDate by rememberUpdatedState(date)
     LaunchedEffect(ref.ex, formKey) {
-        snapshotFlow { InputDraft(sets.map { it.toDraft() }, memo) }
+        snapshotFlow { InputDraft(sets.map { it.toDraft() }, memo, currentDate) }
             // 開いただけでは残さない
             .drop(1)
-            .collect { onDraftChange(it.takeIf { now -> now != initial }) }
+            .collect { onDraftChange(it.takeIf { now -> now.copy(date = null) != initial }) }
     }
 
     Scaffold(
