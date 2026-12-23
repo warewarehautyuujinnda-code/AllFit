@@ -5,6 +5,7 @@ import com.hinata.fitlog.data.entity.ExerciseEntity
 import com.hinata.fitlog.data.entity.StrengthEntity
 import com.hinata.fitlog.data.entity.StrengthRecordWithSets
 import com.hinata.fitlog.data.entity.StrengthSetEntity
+import com.hinata.fitlog.domain.SetChanges
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
@@ -45,6 +46,15 @@ class StrengthRepository(private val db: AppDatabase) {
                 )
             }
         }
+
+    /** 保存済みの記録を直す。[record] は元の記録の id と登録日時を引き継いだもの */
+    suspend fun update(record: StrengthEntity, sets: SetChanges) = withContext(Dispatchers.IO) {
+        db.withTransaction {
+            strengthDao.upsert(record)
+            setDao.upsertAll(sets.upserts)
+            if (sets.removedIds.isNotEmpty()) setDao.deleteByIds(sets.removedIds)
+        }
+    }
 
     /** 記録を削除する。セットの内訳が残らないよう同じトランザクションで消す */
     suspend fun deleteRecords(ids: List<String>) = withContext(Dispatchers.IO) {

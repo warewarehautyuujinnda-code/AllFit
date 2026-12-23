@@ -50,7 +50,7 @@ import java.util.UUID
         ExerciseEntity::class,
     ],
     version = 10,
-    exportSchema = false,
+    exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun weightDao(): WeightDao
@@ -284,20 +284,23 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /** 版を上げる手順のすべて。足したら MigrationTest の版ごとの記録にも加える */
+        internal val MIGRATIONS = arrayOf(
+            MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6,
+            MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10,
+        )
+
+        /** アプリと MigrationTest が、同じ設定で DB を開くための入り口 */
+        internal fun builder(context: Context, name: String): RoomDatabase.Builder<AppDatabase> =
+            Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, name)
+                .addMigrations(*MIGRATIONS)
+
         @Volatile
         private var INSTANCE: AppDatabase? = null
 
         fun getInstance(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
-                INSTANCE ?: Room.databaseBuilder(
-                    context.applicationContext,
-                    AppDatabase::class.java,
-                    "fitlog.db",
-                ).addMigrations(
-                    MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6,
-                    MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10,
-                ).build()
-                    .also { INSTANCE = it }
+                INSTANCE ?: builder(context, "fitlog.db").build().also { INSTANCE = it }
             }
         }
     }

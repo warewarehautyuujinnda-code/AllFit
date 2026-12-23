@@ -24,6 +24,7 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         (application as FitLogApp).refreshFromServer(manual = false)
+        (application as FitLogApp).backUpIfDue()
     }
 
     override fun onStop() {

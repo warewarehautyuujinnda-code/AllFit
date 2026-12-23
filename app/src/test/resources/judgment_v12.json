@@ -1,0 +1,416 @@
+{
+ "ok": true,
+ "schema_version": 1,
+ "judgment": {
+  "date": "2026-12-14",
+  "readiness": {
+   "status": "nodata",
+   "label": "データなし",
+   "flags": [],
+   "notes": [
+    "今朝の睡眠データがまだ届いていません（Fitbit アプリで同期してから、FitLog の「更新」を押してください）",
+    "HRV は平常値をためている途中です（0/14 夜）"
+   ],
+   "strong": false,
+   "metrics": {
+    "sleep_minutes": null,
+    "rhr": null,
+    "rhr_baseline": null,
+    "hrv": null,
+    "hrv_nights": 0
+   }
+  },
+  "strength": {
+   "today": true,
+   "done": false,
+   "day": "chest_day",
+   "label": "胸・三頭",
+   "message": "今日は 胸・三頭",
+   "next": "胸・三頭",
+   "template_date": "2026-12-07",
+   "exercises": [
+    {
+     "exercise": "ベンチプレス",
+     "kind": "多関節",
+     "rep_range": "6〜12",
+     "rpe": "7〜9",
+     "last": "50kg × 11/10/9回（最後 RPE 8）",
+     "sets": 3,
+     "action": "回数を伸ばす",
+     "target": "50kg × 12/11/10回",
+     "reason": "上限（12回）に届いていないセットを+1回",
+     "part": "chest",
+     "minutes_per_set": 3.0,
+     "setup_minutes": 1.5
+    },
+    {
+     "exercise": "ダンベルフライ",
+     "kind": "単関節",
+     "rep_range": "10〜20",
+     "rpe": "8〜10",
+     "last": "12kg × 15/14/13回（最後 RPE 8）",
+     "sets": 3,
+     "action": "回数を伸ばす",
+     "target": "12kg × 16/15/14回",
+     "reason": "上限（20回）に届いていないセットを+1回",
+     "part": "chest",
+     "minutes_per_set": 2.0,
+     "setup_minutes": 1.5
+    },
+    {
+     "exercise": "ケーブルプレスダウン",
+     "kind": "単関節",
+     "rep_range": "10〜20",
+     "rpe": "8〜10",
+     "last": "20kg × 15/14/13回（最後 RPE 8）",
+     "sets": 3,
+     "action": "回数を伸ばす",
+     "target": "20kg × 16/15/14回",
+     "reason": "上限（20回）に届いていないセットを+1回",
+     "part": "arm",
+     "minutes_per_set": 2.0,
+     "setup_minutes": 1.5
+    }
+   ],
+   "notes": [
+    "今朝の睡眠・心拍がまだ無いので、いつもどおりの目標を出しています",
+    "胸は前回 6 セット。この部位は週1回なので、週の目標（10〜16）に近づけるには、今日はあと 4 セット足す（1種目ふやすか、各種目に+1セット）",
+    "肩（横）を 2〜4 セット足す（サイドレイズなど）"
+   ],
+   "options": [
+    {
+     "day": "chest_day",
+     "label": "胸・三頭",
+     "main_part": "chest",
+     "recommended": true,
+     "last_date": "2026-12-07",
+     "min_rest_days": 2,
+     "cautions": [],
+     "menus": {
+      "normal": {
+       "exercises": [
+        {
+         "exercise": "ベンチプレス",
+         "kind": "多関節",
+         "rep_range": "6〜12",
+         "rpe": "7〜9",
+         "last": "50kg × 11/10/9回（最後 RPE 8）",
+         "sets": 3,
+         "action": "回数を伸ばす",
+         "target": "50kg × 12/11/10回",
+         "reason": "上限（12回）に届いていないセットを+1回",
+         "part": "chest",
+         "minutes_per_set": 3.0,
+         "setup_minutes": 1.5
+        },
+        {
+         "exercise": "ダンベルフライ",
+         "kind": "単関節",
+         "rep_range": "10〜20",
+         "rpe": "8〜10",
+         "last": "12kg × 15/14/13回（最後 RPE 8）",
+         "sets": 3,
+         "action": "回数を伸ばす",
+         "target": "12kg × 16/15/14回",
+         "reason": "上限（20回）に届いていないセットを+1回",
+         "part": "chest",
+         "minutes_per_set": 2.0,
+         "setup_minutes": 1.5
+        },
+        {
+         "exercise": "ケーブルプレスダウン",
+         "kind": "単関節",
+         "rep_range": "10〜20",
+         "rpe": "8〜10",
+         "last": "20kg × 15/14/13回（最後 RPE 8）",
+         "sets": 3,
+         "action": "回数を伸ばす",
+         "target": "20kg × 16/15/14回",
+         "reason": "上限（20回）に届いていないセットを+1回",
+         "part": "arm",
+         "minutes_per_set": 2.0,
+         "setup_minutes": 1.5
+        }
+       ],
+       "extras": [
+        {
+         "exercise": "サイドレイズ",
+         "kind": "単関節",
+         "rep_range": "10〜20",
+         "rpe": "8〜10",
+         "last": "8kg × 15/15回（最後 RPE 8）",
+         "sets": 2,
+         "action": "回数を伸ばす",
+         "target": "8kg × 16/16回",
+         "reason": "上限（20回）に届いていないセットを+1回",
+         "part": "shoulder",
+         "minutes_per_set": 2.0,
+         "setup_minutes": 1.5
+        }
+       ],
+       "notes": [],
+       "volume_notes": [
+        "胸は前回 6 セット。この部位は週1回なので、週の目標（10〜16）に近づけるには、今日はあと 4 セット足す（1種目ふやすか、各種目に+1セット）",
+        "肩（横）を 2〜4 セット足す（サイドレイズなど）"
+       ],
+       "template_date": "2026-12-07"
+      },
+      "easy": {
+       "exercises": [
+        {
+         "exercise": "ベンチプレス",
+         "kind": "多関節",
+         "rep_range": "6〜12",
+         "rpe": "7〜8",
+         "last": "50kg × 11/10/9回（最後 RPE 8）",
+         "sets": 3,
+         "action": "回数を伸ばす",
+         "target": "50kg × 12/11/10回",
+         "reason": "上限（12回）に届いていないセットを+1回",
+         "part": "chest",
+         "minutes_per_set": 3.0,
+         "setup_minutes": 1.5
+        },
+        {
+         "exercise": "ダンベルフライ",
+         "kind": "単関節",
+         "rep_range": "10〜20",
+         "rpe": "7〜9",
+         "last": "12kg × 15/14/13回（最後 RPE 8）",
+         "sets": 3,
+         "action": "回数を伸ばす",
+         "target": "12kg × 16/15/14回",
+         "reason": "上限（20回）に届いていないセットを+1回",
+         "part": "chest",
+         "minutes_per_set": 2.0,
+         "setup_minutes": 1.5
+        },
+        {
+         "exercise": "ケーブルプレスダウン",
+         "kind": "単関節",
+         "rep_range": "10〜20",
+         "rpe": "7〜9",
+         "last": "20kg × 15/14/13回（最後 RPE 8）",
+         "sets": 3,
+         "action": "回数を伸ばす",
+         "target": "20kg × 16/15/14回",
+         "reason": "上限（20回）に届いていないセットを+1回",
+         "part": "arm",
+         "minutes_per_set": 2.0,
+         "setup_minutes": 1.5
+        }
+       ],
+       "extras": [
+        {
+         "exercise": "サイドレイズ",
+         "kind": "単関節",
+         "rep_range": "10〜20",
+         "rpe": "7〜9",
+         "last": "8kg × 15/15回（最後 RPE 8）",
+         "sets": 2,
+         "action": "回数を伸ばす",
+         "target": "8kg × 16/16回",
+         "reason": "上限（20回）に届いていないセットを+1回",
+         "part": "shoulder",
+         "minutes_per_set": 2.0,
+         "setup_minutes": 1.5
+        }
+       ],
+       "notes": [
+        "控えめの日：セット数はそのまま、余力を1回多く残し、重さは上げない"
+       ],
+       "volume_notes": [
+        "肩（横）を 2〜4 セット足す（サイドレイズなど）"
+       ],
+       "template_date": "2026-12-07"
+      }
+     },
+     "run": {
+      "today": false,
+      "message": "今日はランの予定はありません（今週0/2回）",
+      "notes": []
+     }
+    },
+    {
+     "day": "back_day",
+     "label": "背中・二頭",
+     "main_part": "back",
+     "recommended": false,
+     "last_date": "2026-12-09",
+     "min_rest_days": 2,
+     "cautions": [],
+     "menus": {
+      "normal": {
+       "exercises": [
+        {
+         "exercise": "ラットプルダウン",
+         "kind": "多関節",
+         "rep_range": "6〜12",
+         "rpe": "7〜9",
+         "last": "50kg × 10/10/9回（最後 RPE 8）",
+         "sets": 3,
+         "action": "回数を伸ばす",
+         "target": "50kg × 11/11/10回",
+         "reason": "上限（12回）に届いていないセットを+1回",
+         "part": "back",
+         "minutes_per_set": 3.0,
+         "setup_minutes": 1.5
+        }
+       ],
+       "extras": [],
+       "notes": [],
+       "volume_notes": [
+        "背中は前回 3 セット。この部位は週1回なので、週の目標（10〜16）に近づけるには、今日はあと 7 セット足す（1種目ふやすか、各種目に+1セット）",
+        "肩（後ろ）を 2〜4 セット足す（リアレイズ・フェイスプルなど）"
+       ],
+       "template_date": "2026-12-09"
+      },
+      "easy": {
+       "exercises": [
+        {
+         "exercise": "ラットプルダウン",
+         "kind": "多関節",
+         "rep_range": "6〜12",
+         "rpe": "7〜8",
+         "last": "50kg × 10/10/9回（最後 RPE 8）",
+         "sets": 3,
+         "action": "回数を伸ばす",
+         "target": "50kg × 11/11/10回",
+         "reason": "上限（12回）に届いていないセットを+1回",
+         "part": "back",
+         "minutes_per_set": 3.0,
+         "setup_minutes": 1.5
+        }
+       ],
+       "extras": [],
+       "notes": [
+        "控えめの日：セット数はそのまま、余力を1回多く残し、重さは上げない"
+       ],
+       "volume_notes": [
+        "肩（後ろ）を 2〜4 セット足す（リアレイズ・フェイスプルなど）"
+       ],
+       "template_date": "2026-12-09"
+      }
+     },
+     "run": {
+      "today": false,
+      "message": "今日はランの予定はありません（今週0/2回）",
+      "notes": []
+     }
+    },
+    {
+     "day": "leg_day",
+     "label": "脚",
+     "main_part": "leg",
+     "recommended": false,
+     "last_date": "2026-12-11",
+     "min_rest_days": 2,
+     "cautions": [],
+     "menus": {
+      "normal": {
+       "exercises": [
+        {
+         "exercise": "スクワット",
+         "kind": "多関節",
+         "rep_range": "6〜12",
+         "rpe": "7〜9",
+         "last": "80kg × 8/8/8回（最後 RPE 8）",
+         "sets": 3,
+         "action": "回数を伸ばす",
+         "target": "80kg × 9/9/9回",
+         "reason": "上限（12回）に届いていないセットを+1回",
+         "part": "leg",
+         "minutes_per_set": 3.0,
+         "setup_minutes": 1.5
+        }
+       ],
+       "extras": [],
+       "notes": [],
+       "volume_notes": [
+        "脚は前回 3 セット。この部位は週1回なので、週の目標（10〜16）に近づけるには、今日はあと 7 セット足す（1種目ふやすか、各種目に+1セット）"
+       ],
+       "template_date": "2026-12-11"
+      },
+      "easy": {
+       "exercises": [
+        {
+         "exercise": "スクワット",
+         "kind": "多関節",
+         "rep_range": "6〜12",
+         "rpe": "7〜8",
+         "last": "80kg × 8/8/8回（最後 RPE 8）",
+         "sets": 3,
+         "action": "回数を伸ばす",
+         "target": "80kg × 9/9/9回",
+         "reason": "上限（12回）に届いていないセットを+1回",
+         "part": "leg",
+         "minutes_per_set": 3.0,
+         "setup_minutes": 1.5
+        }
+       ],
+       "extras": [],
+       "notes": [
+        "控えめの日：セット数はそのまま、余力を1回多く残し、重さは上げない"
+       ],
+       "volume_notes": [],
+       "template_date": "2026-12-11"
+      }
+     },
+     "run": {
+      "today": false,
+      "message": "今日はランの予定はありません（今週0/2回）",
+      "notes": []
+     }
+    }
+   ],
+   "default_intensity": "normal",
+   "warmup_minutes": 5,
+   "session_sets_cap": 10
+  },
+  "run": {
+   "today": false,
+   "message": "今日はランの予定はありません（今週0/2回）",
+   "notes": []
+  },
+  "weekly_sets": [
+   {
+    "part": "胸",
+    "sets_per_week": 6.0,
+    "status": "少なめ",
+    "target": "10〜16"
+   },
+   {
+    "part": "背中",
+    "sets_per_week": 1.5,
+    "status": "不足",
+    "target": "10〜16"
+   },
+   {
+    "part": "肩",
+    "sets_per_week": 1.0,
+    "status": "不足",
+    "target": "10〜16"
+   },
+   {
+    "part": "腕",
+    "sets_per_week": 3.0,
+    "status": "不足",
+    "target": "10〜16"
+   },
+   {
+    "part": "脚",
+    "sets_per_week": 1.5,
+    "status": "不足",
+    "target": "10〜16"
+   }
+  ],
+  "deload": {
+   "exercises": [],
+   "message": null
+  },
+  "nutrition": {
+   "messages": []
+  },
+  "computed_at": "2026-12-23T21:15:24+09:00"
+ }
+}

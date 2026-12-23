@@ -64,6 +64,17 @@ class WeightViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
+     * 保存済みの記録の日付と体重を直す。id・登録日時・体脂肪率は元のまま残す。
+     * @return 入力が正しく保存できたら true
+     */
+    fun update(original: WeightEntity, date: String, weightText: String): Boolean {
+        if (date.isBlank()) return false
+        val weight = parseRequiredDouble(weightText) ?: return false
+        viewModelScope.launch { dao.upsert(original.copy(date = date, weight = weight)) }
+        return true
+    }
+
+    /**
      * 目標体重を設定する。
      * @return 入力が数値として読めたら true
      */

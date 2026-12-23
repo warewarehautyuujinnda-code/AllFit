@@ -2,17 +2,21 @@ package com.hinata.fitlog
 
 import android.app.Application
 import com.hinata.fitlog.data.AppDatabase
+import com.hinata.fitlog.data.AutoBackup
+import com.hinata.fitlog.data.AutoBackupStore
 import com.hinata.fitlog.data.FitLogRepository
 import com.hinata.fitlog.data.GoogleHealthData
 import com.hinata.fitlog.data.GoogleHealthRules
 import com.hinata.fitlog.data.GoogleHealthStore
-import com.hinata.fitlog.data.PlanRepository
+import com.hinata.fitlog.data.InputDraftStore
+import com.hinata.fitlog.data.RestTimer
 import com.hinata.fitlog.data.RunningRepository
 import com.hinata.fitlog.data.ServerSync
 import com.hinata.fitlog.data.ServerSyncRules
 import com.hinata.fitlog.data.ServerSyncStore
 import com.hinata.fitlog.data.StrengthRepository
 import com.hinata.fitlog.data.TabVisibilityStore
+import com.hinata.fitlog.data.MenuChoiceStore
 import com.hinata.fitlog.data.WeightGoalStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -35,7 +39,17 @@ class FitLogApp : Application() {
     val database: AppDatabase by lazy { AppDatabase.getInstance(this) }
 
     /** 4種別をまたぐ操作（書き出し・読み込み・件数）の入り口 */
-    val repository: FitLogRepository by lazy { FitLogRepository(database) }
+    val repository: FitLogRepository by lazy { FitLogRepository(database, weightGoalStore) }
+
+    /** 自動バックアップの保存先フォルダと、最後の結果 */
+    val autoBackupStore: AutoBackupStore by lazy { AutoBackupStore(this) }
+
+    private val autoBackup: AutoBackup by lazy { AutoBackup(this, repository, autoBackupStore) }
+
+    /** アプリを開いたときと、保存先を選んだときに呼ぶ。前回から7日たっていなければ何もしない */
+    fun backUpIfDue() {
+        applicationScope.launch { autoBackup.runIfDue() }
+    }
 
     /** ランニングの記録とGPS内訳をまとめて扱う入り口 */
     val runningRepository: RunningRepository by lazy { RunningRepository(database) }
@@ -43,13 +57,20 @@ class FitLogApp : Application() {
     /** 筋トレの記録とセットごとの内訳をまとめて扱う入り口 */
     val strengthRepository: StrengthRepository by lazy { StrengthRepository(database) }
 
+    /** 筋トレの入力途中の内容 */
+    val inputDraftStore: InputDraftStore by lazy { InputDraftStore(this) }
+
+    /** 筋トレの休憩タイマー。画面を移っても計り続けるよう、アプリ全体で1つだけ持つ */
+    val restTimer: RestTimer by lazy { RestTimer(this) }
+
     /** 目標体重の保存先。体重タブとホームの両方から同じ値を読む */
     val weightGoalStore: WeightGoalStore by lazy { WeightGoalStore(this) }
 
     /** 表示するタブの保存先。設定タブと下部ナビゲーションの両方から同じ値を読む */
     val tabVisibilityStore: TabVisibilityStore by lazy { TabVisibilityStore(this) }
 
-    val planRepository: PlanRepository by lazy { PlanRepository(database) }
+    /** ホームで選んだ、今日の部位・時間・調子の保存先 */
+    val menuChoiceStore: MenuChoiceStore by lazy { MenuChoiceStore(this) }
 
     /** 自宅サーバー（ラズパイ）の送り先・合言葉と、送った結果の保存先 */
     val serverSyncStore: ServerSyncStore by lazy { ServerSyncStore(this) }
@@ -123,10 +144,5 @@ class FitLogApp : Application() {
                 _serverRefreshing.value = false
             }
         }
-    }
-
-    override fun onCreate() {
-        super.onCreate()
-        applicationScope.launch { planRepository.syncSeeds() }
     }
 }
