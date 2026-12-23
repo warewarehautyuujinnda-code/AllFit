@@ -252,6 +252,7 @@ fun StrengthScreen(
                 current.ref
             }
             val draft = remember(ref.ex, current.requestId) { viewModel.loadDraft(ref.ex) }
+            LaunchedEffect(draft) { draft?.date?.let { selectedDate = it } }
             SetInputScreen(
                 ref = ref,
                 date = selectedDate,
