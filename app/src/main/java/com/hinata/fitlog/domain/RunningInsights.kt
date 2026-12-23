@@ -156,7 +156,9 @@ data class TodayLimit(
     val limitKm: Double?,
     val todayKm: Double?,
 ) {
-    val exceeded: Boolean get() = limitKm != null && todayKm != null && todayKm > limitKm
+    /** 表示用に切り捨てた [limitKm] ではなく、切り捨てる前の値と比べる。論文の「10%を超えた」に合わせるため */
+    val exceeded: Boolean
+        get() = longestKm != null && todayKm != null && todayKm > longestKm * LIMIT_RATIO + 1e-6
 }
 
 /** 30日間に最低これだけ走っていなければ、上限を出さない */
@@ -191,7 +193,15 @@ data class LegRunFinding(
     val others: InsightGroup,
     /** 足りない回数。比べられるときは null */
     val note: String?,
-)
+) {
+    /** 差の向きを言葉にしたもの。傾向か気配のあるときだけ */
+    val summary: String?
+        get() {
+            if (verdict != InsightVerdict.LIKELY && verdict != InsightVerdict.HINT) return null
+            val diff = (after.meanPct ?: return null) - (others.meanPct ?: return null)
+            return "${after.label}は、${others.label}より約${formatAmount(abs(diff))}%${if (diff < 0) "遅い" else "速い"}"
+        }
+}
 
 private const val RUN_NEIGHBOURS = 3
 private const val RUN_MIN_NEIGHBOURS = 2

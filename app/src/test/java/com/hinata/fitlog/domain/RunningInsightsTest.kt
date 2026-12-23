@@ -390,4 +390,71 @@ class RunningInsightsTest {
         assertNull(insights.limit.limitKm)
         assertEquals(InsightVerdict.NOT_ENOUGH, insights.leg.verdict)
     }
+
+    // ---- 画面で誤解させないこと ----
+
+    @Test
+    fun `上限を超えたかは切り捨てる前の値で決める`() {
+        fun limit(longest: Double, todayKm: Double) =
+            todayLimitOf(listOf(local(0, todayKm), local(2, longest), local(5, 3.0), local(9, 3.0)), today)
+        assertTrue(limit(6.0, 6.62).exceeded)
+        assertFalse(limit(6.0, 6.6).exceeded)
+        assertFalse(limit(5.25, 5.74).exceeded) // 5.25 × 1.1 = 5.775
+    }
+
+    @Test
+    fun `上限と比べる距離は小数第2位まで出す`() {
+        assertEquals("6.62", formatKm(6.62))
+        assertEquals("5.98", formatKm(5.98))
+        assertEquals("6.6", formatKm(6.6))
+        assertEquals("6", formatKm(6.0))
+        assertEquals("10", formatKm(10.0))
+    }
+
+    @Test
+    fun `脚トレ後が遅いか速いかを言葉で出す`() {
+        val (slowRuns, slowStrength) = runsAfterLegDays(60, effect = 0.05, noise = 0.015)
+        val slow = legRunFindingOf(slowRuns, slowStrength).summary!!
+        assertTrue(slow, slow.startsWith("脚トレの1〜2日後は、それ以外より約") && slow.endsWith("%遅い"))
+        val (fastRuns, fastStrength) = runsAfterLegDays(60, effect = -0.05, noise = 0.015)
+        val fast = legRunFindingOf(fastRuns, fastStrength).summary!!
+        assertTrue(fast, fast.endsWith("%速い"))
+        assertNull(legRunFindingOf(emptyList(), emptyList()).summary)
+    }
+
+    // ---- 心拍の換算が、実際の比較に使われていること ----
+
+    @Test
+    fun `4拍強く走って速かっただけなら上がったと言わない`() {
+        // 速さが (心拍 - 80) に比例する＝走力は同じ
+        val result = meter(previousSpeed = 9.0 * 68 / 70, previousHr = 148, recentSpeed = 9.0 * 72 / 70, recentHr = 152)
+        assertEquals(RunningMeterStatus.UNCLEAR, result.status)
+        assertEquals(result.previous.paceSecondsPerKm!!, result.recent.paceSecondsPerKm!!, 1e-6)
+    }
+
+    @Test
+    fun `脚トレ後に弱く走って遅かっただけなら差は見えない`() {
+        val days = (0 until 12).map { start.plusDays(it * 4L) }
+        val runs = days.flatMap {
+            listOf(hrRun(it.plusDays(1), 9.0 * 65 / 70, 145), hrRun(it.plusDays(3), 9.0 * 75 / 70, 155))
+        }
+        val finding = legRunFindingOf(runs, days.map { training(it) })
+        assertEquals(InsightVerdict.NO_DIFFERENCE, finding.verdict)
+        assertEquals(0.0, finding.after.meanPct!!, 1e-6)
+    }
+
+    @Test
+    fun `日付や終わりの時刻が読めなくても落ちずに残りを使う`() {
+        val insights = runningInsightsOf(
+            history(
+                ghRun(today.minusDays(1)),
+                ghRun(today.minusDays(2)).copy(id = "bad-end", endAt = "?"),
+                ghRun(today.minusDays(3)).copy(id = "bad-date", date = "?"),
+            ),
+            emptyList(),
+            today,
+        )
+        assertEquals(1, insights.meter.recent.count)
+        assertEquals(2, insights.limit.runCount)
+    }
 }

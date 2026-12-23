@@ -37,10 +37,14 @@ import com.hinata.fitlog.domain.RunningMeterStatus
 import com.hinata.fitlog.domain.TodayLimit
 import com.hinata.fitlog.domain.formatAmount
 import com.hinata.fitlog.domain.formatDelta
+import com.hinata.fitlog.domain.formatKm
 import com.hinata.fitlog.domain.formatPace
 import com.hinata.fitlog.ui.theme.EspressoCard
 import com.hinata.fitlog.ui.theme.EspressoColors
 import com.hinata.fitlog.ui.theme.EspressoNestedPanel
+
+/** 走力の計算に使えるランの条件（[com.hinata.fitlog.domain.heartRateRunsOf]） */
+private const val USABLE_RUN = "屋外・心拍付き・15分以上・休みが1割以内"
 
 /** ラン研究所（FR-19）。走力の変化・今日の上限・脚トレの影響を、論文と並べて出す */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -104,17 +108,21 @@ private fun MeterCard(meter: RunningMeter) {
                     Muted("その前の4週は $previous")
                 }
                 if (meter.status == RunningMeterStatus.NO_HEART_RATE) {
-                    Muted("心拍付き・15分以上のランが Google Health から届くと使えます")
+                    Muted("Google Health のランのうち、次に当てはまるものが使えます: $USABLE_RUN")
                 } else {
                     Muted("使ったラン: 直近4週 ${meter.recent.count}回・その前の4週 ${meter.previous.count}回")
                 }
                 if (meter.status == RunningMeterStatus.NOT_ENOUGH) {
-                    Muted("4週ごとに${METER_MIN_RUNS}回以上で比べられます（心拍付き・15分以上のラン）")
+                    Muted("4週ごとに${METER_MIN_RUNS}回以上で比べられます。使えるラン: $USABLE_RUN、心拍がふだんと大きく違わない")
                 }
             }
         }
         Muted(
-            "涼しくなった、コースが平らになった、だけでも良く出ます。" +
+            if (meter.status == RunningMeterStatus.DOWN) {
+                "暑くなった、坂が増えた、だけでも悪く出ます。"
+            } else {
+                "涼しくなった、コースが平らになった、だけでも良く出ます。"
+            } +
                 "論文の考え方を参考にした簡易版で、論文の指数とは式が違います。",
         )
         Paper(
@@ -136,7 +144,7 @@ private fun LimitCard(limit: TodayLimit) {
                 val longest = limit.longestKm
                 if (km != null && longest != null) {
                     Text("${formatAmount(km)} km", style = MaterialTheme.typography.titleLarge)
-                    Muted("直近30日の最長 ${formatAmount(longest)} km + 10%")
+                    Muted("直近30日の最長 ${formatKm(longest)} km + 10%")
                 } else {
                     Text(
                         "直近30日のランが少ないので、目安を出せません（あと${LIMIT_MIN_RUNS - limit.runCount}回）",
@@ -145,7 +153,7 @@ private fun LimitCard(limit: TodayLimit) {
                 }
                 if (limit.exceeded) {
                     Text(
-                        "! 今日のラン ${formatAmount(limit.todayKm ?: 0.0)} km は、この目安を超えています",
+                        "! 今日のラン ${formatKm(limit.todayKm ?: 0.0)} km は、この目安を超えています",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.error,
                     )
@@ -174,6 +182,7 @@ private fun LegCard(finding: LegRunFinding) {
     ) {
         EspressoNestedPanel(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                finding.summary?.let { Text(it, style = MaterialTheme.typography.titleSmall) }
                 GroupRow(finding.after)
                 GroupRow(finding.others)
                 finding.note?.let { Muted(it) }
