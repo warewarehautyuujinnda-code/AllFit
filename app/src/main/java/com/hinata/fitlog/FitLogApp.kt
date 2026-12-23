@@ -8,7 +8,9 @@ import com.hinata.fitlog.data.FitLogRepository
 import com.hinata.fitlog.data.GoogleHealthData
 import com.hinata.fitlog.data.GoogleHealthRules
 import com.hinata.fitlog.data.GoogleHealthStore
+import com.hinata.fitlog.data.InputDraftStore
 import com.hinata.fitlog.data.PlanRepository
+import com.hinata.fitlog.data.RestTimer
 import com.hinata.fitlog.data.RunningRepository
 import com.hinata.fitlog.data.ServerSync
 import com.hinata.fitlog.data.ServerSyncRules
@@ -55,6 +57,12 @@ class FitLogApp : Application() {
 
     /** 筋トレの記録とセットごとの内訳をまとめて扱う入り口 */
     val strengthRepository: StrengthRepository by lazy { StrengthRepository(database) }
+
+    /** 筋トレの入力途中の内容 */
+    val inputDraftStore: InputDraftStore by lazy { InputDraftStore(this) }
+
+    /** 筋トレの休憩タイマー。画面を移っても計り続けるよう、アプリ全体で1つだけ持つ */
+    val restTimer: RestTimer by lazy { RestTimer(this) }
 
     /** 目標体重の保存先。体重タブとホームの両方から同じ値を読む */
     val weightGoalStore: WeightGoalStore by lazy { WeightGoalStore(this) }
