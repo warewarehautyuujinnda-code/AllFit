@@ -107,10 +107,16 @@ fun WeightChart(
                             ?.let { "${formatAmount(it.weight)} kg" } ?: "未記録",
                     )
                     SummaryBlock(
-                        label = "最近の傾向",
+                        label = "期間の増減",
                         // 2件未満では増減が定義できない
                         value = trend.delta?.let { "${formatTrend(it)} kg" } ?: "—",
                         valueColor = trend.delta?.let { deltaColor(it) },
+                    )
+                    SummaryBlock(
+                        label = "週あたり(直近4週)",
+                        // 記録した日が少ないうちは出さない（weeklyWeightPace）
+                        value = trend.weeklyPace?.let { "${formatTrend(it)} kg" } ?: "—",
+                        valueColor = trend.weeklyPace?.let { deltaColor(it) },
                     )
                 }
 
@@ -119,7 +125,7 @@ fun WeightChart(
                         points.isEmpty() -> ChartMessage("記録するとグラフが出ます")
                         // 1件では線が引けない。2件目からグラフになることを伝える
                         points.size == 1 -> ChartMessage("2件目からグラフが出ます")
-                        else -> WeightLineChart(points = points, goal = goal)
+                        else -> WeightLineChart(points = points, averages = trend.averages, goal = goal)
                     }
                 }
             }
@@ -251,8 +257,9 @@ private val AxisLabelGap = 6.dp
 
 /** 2件以上のときだけ呼ばれる折れ線グラフ本体 */
 @Composable
-private fun WeightLineChart(points: List<WeightEntity>, goal: Double?) {
+private fun WeightLineChart(points: List<WeightEntity>, averages: List<Double>, goal: Double?) {
     val lineColor = EspressoColors.ChartLine
+    val averageColor = EspressoColors.ChartAverageLine
     val goalColor = EspressoColors.ChartGoalLine
     val axisTextColor = EspressoColors.ChartAxisText
     val gridColor = EspressoColors.ChartGridLine
@@ -357,7 +364,7 @@ private fun WeightLineChart(points: List<WeightEntity>, goal: Double?) {
                 path = linePath,
                 color = lineColor,
                 style = Stroke(
-                    width = 3.2f,
+                    width = 1.6f,
                     cap = StrokeCap.Round,
                     join = StrokeJoin.Round,
                 ),
@@ -371,6 +378,21 @@ private fun WeightLineChart(points: List<WeightEntity>, goal: Double?) {
                     drawCircle(lineColor, radius = dotRadius, center = center)
                 }
             }
+
+            // 7日平均。日々の上下をならした線なので、記録の線より太くして手前に描く
+            if (averages.size == points.size) {
+                val averagePath = Path().apply {
+                    averages.forEachIndexed { i, value ->
+                        val x = offsetAt(i).x
+                        if (i == 0) moveTo(x, yOf(value)) else lineTo(x, yOf(value))
+                    }
+                }
+                drawPath(
+                    path = averagePath,
+                    color = averageColor,
+                    style = Stroke(width = 5f, cap = StrokeCap.Round, join = StrokeJoin.Round),
+                )
+            }
         }
 
         Row(
@@ -380,6 +402,14 @@ private fun WeightLineChart(points: List<WeightEntity>, goal: Double?) {
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             axisTicks.forEach { i -> ChartAxisLabel(axisDateLabel(points, i), color = axisTextColor) }
+        }
+
+        Row(
+            modifier = Modifier.padding(start = gutterWidth, top = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            ChartAxisLabel("太い線: 7日平均", color = averageColor)
+            ChartAxisLabel("細い線: 記録", color = lineColor)
         }
     }
 }
