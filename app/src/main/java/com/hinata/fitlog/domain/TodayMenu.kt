@@ -55,8 +55,12 @@ data class TodayMenu(
     val run: RunAdvice,
 )
 
-/** 選び直せないとき（ラズパイが v12 より古い・今日はもう記録済み）は null。そのときはラズパイの判定をそのまま出す */
+/**
+ * 選び直せないとき（ラズパイが v12 より古い・今日はもう記録済み・前の日の判定しか無い）は null。
+ * そのときはラズパイの判定をそのまま出す。前の日の判定は、体調もおすすめの部位も今日のものではないので選ばせない。
+ */
 fun todayMenuOf(judgment: TodayJudgment, choice: MenuChoice, today: LocalDate): TodayMenu? {
+    if (judgment.date != today.toString()) return null
     val strength = judgment.strength
     val options = strength.options.orEmpty()
     if (options.isEmpty()) return null

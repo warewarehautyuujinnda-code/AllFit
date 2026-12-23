@@ -2,6 +2,8 @@ package com.hinata.fitlog
 
 import android.app.Application
 import com.hinata.fitlog.data.AppDatabase
+import com.hinata.fitlog.data.AutoBackup
+import com.hinata.fitlog.data.AutoBackupStore
 import com.hinata.fitlog.data.FitLogRepository
 import com.hinata.fitlog.data.GoogleHealthData
 import com.hinata.fitlog.data.GoogleHealthRules
@@ -37,7 +39,17 @@ class FitLogApp : Application() {
     val database: AppDatabase by lazy { AppDatabase.getInstance(this) }
 
     /** 4種別をまたぐ操作（書き出し・読み込み・件数）の入り口 */
-    val repository: FitLogRepository by lazy { FitLogRepository(database) }
+    val repository: FitLogRepository by lazy { FitLogRepository(database, weightGoalStore) }
+
+    /** 自動バックアップの保存先フォルダと、最後の結果 */
+    val autoBackupStore: AutoBackupStore by lazy { AutoBackupStore(this) }
+
+    private val autoBackup: AutoBackup by lazy { AutoBackup(this, repository, autoBackupStore) }
+
+    /** アプリを開いたときと、保存先を選んだときに呼ぶ。前回から7日たっていなければ何もしない */
+    fun backUpIfDue() {
+        applicationScope.launch { autoBackup.runIfDue() }
+    }
 
     /** ランニングの記録とGPS内訳をまとめて扱う入り口 */
     val runningRepository: RunningRepository by lazy { RunningRepository(database) }

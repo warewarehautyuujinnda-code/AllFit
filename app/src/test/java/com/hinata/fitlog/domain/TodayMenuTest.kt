@@ -150,6 +150,11 @@ class TodayMenuTest {
     }
 
     @Test
+    fun `前の日の判定からは選ばせない`() {
+        assertNull(todayMenuOf(judgment.copy(date = "2026-12-22"), MenuChoice(day = "leg_day"), today))
+    }
+
+    @Test
     fun `前の日に選んだものは使わない`() {
         val saved = SavedMenuChoice("2026-12-22", MenuChoice(day = "leg_day", minutes = 20))
         assertEquals(MenuChoice(), saved.on(today))
