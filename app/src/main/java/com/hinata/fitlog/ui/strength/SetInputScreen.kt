@@ -250,7 +250,7 @@ fun SetInputScreen(
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.padding(top = 4.dp),
                 )
-                if (initialSets.any { it.weight.isNotBlank() || it.reps.isNotBlank() }) {
+                if (draft == null && initialSets.any { it.weight.isNotBlank() || it.reps.isNotBlank() }) {
                     Text(
                         "おすすめの重量・回数を入れてあります。実際にやった内容に直してから保存してください",
                         style = MaterialTheme.typography.bodySmall,
