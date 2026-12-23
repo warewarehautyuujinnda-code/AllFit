@@ -7,6 +7,7 @@ import java.time.LocalTime
 import java.time.ZoneOffset
 import kotlin.math.exp
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -198,5 +199,73 @@ class RunningInsightsTest {
             runningMeterOf(runs, today).status in setOf(RunningMeterStatus.UP, RunningMeterStatus.DOWN)
         }
         assertTrue("60人中 $wrong 人で誤って変化ありと出た", wrong <= 6)
+    }
+
+    // ---- 今日の上限 ----
+
+    private fun local(date: String, km: Double) = RunningEntity(date = date, dist = km)
+    private fun local(daysAgo: Long, km: Double) = local(today.minusDays(daysAgo).toString(), km)
+
+    @Test
+    fun `直近30日の最長に1割足す`() {
+        val limit = todayLimitOf(listOf(local(2, 4.0), local(5, 6.0), local(9, 5.0)), today)
+        assertEquals(6.0, limit.longestKm!!, 1e-9)
+        assertEquals(6.6, limit.limitKm!!, 1e-9)
+    }
+
+    @Test
+    fun `上限は切り捨てる`() {
+        val limit = todayLimitOf(listOf(local(2, 5.25), local(5, 3.0), local(9, 3.0)), today)
+        assertEquals(5.7, limit.limitKm!!, 1e-9)
+    }
+
+    @Test
+    fun `2回なら数字を出さない`() {
+        val limit = todayLimitOf(listOf(local(2, 4.0), local(5, 6.0)), today)
+        assertEquals(2, limit.runCount)
+        assertNull(limit.longestKm)
+        assertNull(limit.limitKm)
+    }
+
+    @Test
+    fun `30日前は入れ31日前は入れない`() {
+        val recent = listOf(local(1, 4.0), local(2, 4.0), local(3, 4.0))
+        assertEquals(8.0, todayLimitOf(recent + local(30, 8.0), today).longestKm!!, 1e-9)
+        assertEquals(4.0, todayLimitOf(recent + local(31, 8.0), today).longestKm!!, 1e-9)
+    }
+
+    @Test
+    fun `今日のランは上限の計算に入れず超えたことだけ出す`() {
+        val limit = todayLimitOf(listOf(local(0, 7.0), local(2, 6.0), local(5, 5.0), local(9, 5.0)), today)
+        assertEquals(6.6, limit.limitKm!!, 1e-9)
+        assertEquals(7.0, limit.todayKm!!, 1e-9)
+        assertTrue(limit.exceeded)
+    }
+
+    @Test
+    fun `今日2回走っても合計では見ない`() {
+        val limit = todayLimitOf(
+            listOf(local(0, 4.0), local(0, 4.0), local(2, 6.0), local(5, 5.0), local(9, 5.0)), today,
+        )
+        assertEquals(4.0, limit.todayKm!!, 1e-9)
+        assertFalse(limit.exceeded)
+    }
+
+    @Test
+    fun `未来の日付と読めない日付は無視する`() {
+        val runs = listOf(local(1, 4.0), local(2, 4.0), local(3, 4.0), local(-1, 20.0), local("abc", 20.0))
+        val limit = todayLimitOf(runs, today)
+        assertEquals(3, limit.runCount)
+        assertEquals(4.4, limit.limitKm!!, 1e-9)
+    }
+
+    @Test
+    fun `同じランを2回数えない`() {
+        val yesterday = today.minusDays(1)
+        val merged = runHistoryOf(
+            listOf(local(1, 6.0), local(3, 4.0), local(5, 4.0)),
+            listOf(ghRun(yesterday, km = 6.0, minutes = 36.0)),
+        )
+        assertEquals(3, todayLimitOf(merged.records, today).runCount)
     }
 }

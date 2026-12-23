@@ -1,12 +1,14 @@
 package com.hinata.fitlog.domain
 
 import com.hinata.fitlog.data.GoogleHealthExercise
+import com.hinata.fitlog.data.entity.RunningEntity
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.floor
 import kotlin.math.roundToInt
 
 /**
@@ -139,5 +141,41 @@ fun runningMeterOf(runs: List<HeartRateRun>, today: LocalDate): RunningMeter {
         reference,
         MeterWindow(recent.size, 3600.0 / recentSpeeds.average()),
         MeterWindow(previous.size, 3600.0 / previousSpeeds.average()),
+    )
+}
+
+/**
+ * 今日1回に走る距離の目安。
+ * [runCount] は昨日までの30日間の回数。[longestKm]・[limitKm] は回数が足りなければ null。
+ * [todayKm] は今日すでに走ったうちの、1回の最長（合計ではない）
+ */
+data class TodayLimit(
+    val runCount: Int,
+    val longestKm: Double?,
+    val limitKm: Double?,
+    val todayKm: Double?,
+) {
+    val exceeded: Boolean get() = limitKm != null && todayKm != null && todayKm > limitKm
+}
+
+/** 30日間に最低これだけ走っていなければ、上限を出さない */
+const val LIMIT_MIN_RUNS = 3
+private const val LIMIT_DAYS = 30L
+private const val LIMIT_RATIO = 1.1
+
+/** 昨日までの30日間で、1回に走った最長の距離 + 10%。0.1km未満は切り捨てる */
+fun todayLimitOf(records: List<RunningEntity>, today: LocalDate): TodayLimit {
+    val runs = records.mapNotNull { record ->
+        val km = record.dist.takeIf { it.isFinite() && it > 0.0 } ?: return@mapNotNull null
+        parseDate(record.date)?.let { ChronoUnit.DAYS.between(it, today) to km }
+    }
+    val past = runs.filter { (daysAgo, _) -> daysAgo in 1..LIMIT_DAYS }.map { it.second }
+    val longest = past.maxOrNull()?.takeIf { past.size >= LIMIT_MIN_RUNS }
+    return TodayLimit(
+        runCount = past.size,
+        longestKm = longest,
+        // わずかに足すのは、6.0 × 1.1 のような計算の誤差で1つ下に切り捨てないため
+        limitKm = longest?.let { floor(it * LIMIT_RATIO * 10 + 1e-6) / 10 },
+        todayKm = runs.filter { it.first == 0L }.maxOfOrNull { it.second },
     )
 }
