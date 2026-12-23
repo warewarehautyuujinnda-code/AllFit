@@ -7,6 +7,9 @@ import com.hinata.fitlog.FitLogApp
 import com.hinata.fitlog.data.JudgmentRules
 import com.hinata.fitlog.data.TodayRecommendationUi
 import com.hinata.fitlog.domain.HomeSummary
+import com.hinata.fitlog.domain.MenuChoice
+import com.hinata.fitlog.domain.TodayMenu
+import com.hinata.fitlog.domain.todayMenuOf
 import com.hinata.fitlog.domain.TrendPeriod
 import com.hinata.fitlog.domain.WeightTrend
 import com.hinata.fitlog.domain.WeeklyGoalSummary
@@ -121,6 +124,17 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
             message = message,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TodayRecommendationUi())
+
+    private val menuChoiceStore = (app as FitLogApp).menuChoiceStore
+
+    /** 今日の筋トレのメニュー。ラズパイの判定に、本人が選んだ部位・時間・調子を当てはめたもの。選べないときは null */
+    val todayMenu: StateFlow<TodayMenu?> = combine(
+        todayRecommendation, menuChoiceStore.choice, currentDate,
+    ) { ui, saved, date ->
+        ui.judgment?.let { todayMenuOf(it, saved.on(date), date) }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    fun onMenuChoice(choice: MenuChoice) = menuChoiceStore.save(choice, LocalDate.now())
 
     /** 「更新」ボタン。記録を送ってから（変わっていれば）、Google Health の写しと今日のおすすめを取り直す */
     fun refreshRecommendation() {

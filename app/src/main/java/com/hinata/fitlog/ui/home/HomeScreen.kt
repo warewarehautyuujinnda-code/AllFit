@@ -52,6 +52,7 @@ fun HomeScreen(
     val goal by viewModel.weightGoal.collectAsState()
     val weeklyGoal by viewModel.weeklyGoalSummary.collectAsState()
     val recommendation by viewModel.todayRecommendation.collectAsState()
+    val menu by viewModel.todayMenu.collectAsState()
     val insight by insightViewModel.ui.collectAsState()
 
     LazyColumn(
@@ -70,6 +71,8 @@ fun HomeScreen(
         item {
             TodayRecommendationSection(
                 ui = recommendation,
+                menu = menu,
+                onMenuChoice = viewModel::onMenuChoice,
                 onRefresh = viewModel::refreshRecommendation,
                 onExerciseClick = onRecordExercise,
             )
