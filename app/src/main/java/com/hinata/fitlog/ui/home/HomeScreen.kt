@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -28,6 +29,7 @@ import com.hinata.fitlog.domain.formatAmount
 import com.hinata.fitlog.domain.mealSourceLabel
 import com.hinata.fitlog.domain.weightGoalDifferenceLabel
 import com.hinata.fitlog.ui.common.DateUtil
+import com.hinata.fitlog.ui.strength.InsightViewModel
 import com.hinata.fitlog.ui.theme.EspressoCard
 import com.hinata.fitlog.ui.theme.EspressoColors
 import com.hinata.fitlog.ui.theme.EspressoProgressBar
@@ -42,6 +44,7 @@ import com.hinata.fitlog.ui.theme.EspressoScreenHeader
 fun HomeScreen(
     onRecordExercise: (ExerciseAdvice) -> Unit = {},
     viewModel: HomeViewModel = viewModel(),
+    insightViewModel: InsightViewModel = viewModel(),
 ) {
     val summary by viewModel.summary.collectAsState()
     val trend by viewModel.weightTrend.collectAsState()
@@ -49,6 +52,7 @@ fun HomeScreen(
     val goal by viewModel.weightGoal.collectAsState()
     val weeklyGoal by viewModel.weeklyGoalSummary.collectAsState()
     val recommendation by viewModel.todayRecommendation.collectAsState()
+    val insight by insightViewModel.ui.collectAsState()
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -71,6 +75,11 @@ fun HomeScreen(
             )
         }
 
+        // 今日に当てはまる傾向が見つかったときだけ出す（FR-17）
+        if (insight.todayNotes.isNotEmpty()) {
+            item { TodayInsightCard(insight.todayNotes) }
+        }
+
         item {
             SummaryGrid(summary)
         }
@@ -85,6 +94,31 @@ fun HomeScreen(
                 goal = goal,
                 period = period,
                 onPeriodChange = viewModel::onWeightTrendPeriodChange,
+            )
+        }
+    }
+}
+
+/** 本人の記録から見つかった傾向のうち、今日に当てはまるもの。くわしい結果は筋トレタブの「じぶん研究所」で見る */
+@Composable
+private fun TodayInsightCard(notes: List<String>) {
+    EspressoCard(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(
+                "今日のあなたの場合",
+                style = MaterialTheme.typography.titleMedium,
+                color = EspressoColors.CreamText,
+            )
+            notes.forEach {
+                Text(it, style = MaterialTheme.typography.bodyMedium, color = EspressoColors.CreamText)
+            }
+            Text(
+                "自分の記録から計算（くわしくは 筋トレ → じぶん研究所）",
+                style = MaterialTheme.typography.labelSmall,
+                color = EspressoColors.StoneMutedText,
             )
         }
     }
