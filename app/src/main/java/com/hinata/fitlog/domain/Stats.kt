@@ -30,6 +30,10 @@ data class HomeSummary(
 data class WeightTrend(
     /** 古い→新しい順の体重。グラフは左から右に時間が進む */
     val points: List<WeightEntity> = emptyList(),
+    /** [points] と同じ並びの、直近7日間の平均。期間より前の記録も使って計算する */
+    val averages: List<Double> = emptyList(),
+    /** 週あたりの増減(kg)。表示期間によらず直近4週間で見る。記録が足りなければ null */
+    val weeklyPace: Double? = null,
 ) {
     /** 期間の増減(kg)。2件未満では増減が定義できないため null */
     val delta: Double?
@@ -103,7 +107,14 @@ fun weightTrendOf(
     val inPeriod = if (cutoff == null) weights else weights.filter { it.date >= cutoff }
     // weights は新しい順なので、ここで古い→新しい順に直してから間引く
     val chronological = inPeriod.reversed()
-    return WeightTrend(downsampleEvenly(chronological, WeightTrend.MAX_POINTS_FOR_PERIOD))
+    val points = downsampleEvenly(chronological, WeightTrend.MAX_POINTS_FOR_PERIOD)
+    // 平均は間引く前の全記録から出す。表示する点だけで平均すると、期間の切り替えで値が変わってしまう
+    val averages = weightAveragesByDate(weights)
+    return WeightTrend(
+        points = points,
+        averages = points.map { averages[it.date] ?: it.weight },
+        weeklyPace = weeklyWeightPace(weights),
+    )
 }
 
 /**

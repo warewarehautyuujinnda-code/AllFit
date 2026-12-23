@@ -1,11 +1,14 @@
 package com.hinata.fitlog.ui.data
 
 import android.app.Application
+import android.content.Intent
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.hinata.fitlog.FitLogApp
+import com.hinata.fitlog.data.AutoBackupState
 import com.hinata.fitlog.data.RecordCounts
+import java.time.Instant
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.Dispatchers
@@ -45,6 +48,30 @@ class DataViewModel(app: Application) : AndroidViewModel(app) {
     private val _busy = MutableStateFlow(false)
     val busy: StateFlow<Boolean> = _busy.asStateFlow()
 
+    private val autoBackupStore = (app as FitLogApp).autoBackupStore
+
+    /** 自動バックアップの保存先と、最後の結果 */
+    val autoBackup: StateFlow<AutoBackupState> = autoBackupStore.state
+
+    /** 自動バックアップの保存先を決め、時期が来ていればすぐ1回目を書き出す */
+    fun setBackupFolder(uri: Uri) {
+        try {
+            // 許可を長く持てるようにしないと、アプリを閉じたあとに書き出せなくなる
+            getApplication<Application>().contentResolver.takePersistableUriPermission(
+                uri,
+                Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+            )
+        } catch (e: SecurityException) {
+            _messages.tryEmit("このフォルダは使えません。別のフォルダを選んでください")
+            return
+        }
+        autoBackupStore.setFolder(uri.toString())
+        getApplication<FitLogApp>().backUpIfDue()
+    }
+
+    /** 自動バックアップをやめる。書き出し済みのファイルには触れない */
+    fun stopAutoBackup() = autoBackupStore.setFolder(null)
+
     /** 書き出すファイルの既定名。いつのバックアップか一目で分かるよう日付を入れる */
     fun suggestedFileName(): String =
         "fitlog-backup-${LocalDate.now().format(DateTimeFormatter.BASIC_ISO_DATE)}.json"
@@ -66,6 +93,7 @@ class DataViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
             _busy.value = false
+            if (result.isSuccess) autoBackupStore.recordSuccess(Instant.now())
             _messages.emit(
                 result.fold(
                     onSuccess = { "書き出しました（${counts.value.total}件）" },

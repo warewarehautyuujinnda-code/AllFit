@@ -11,12 +11,12 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface StrengthDao {
-    /** 記録とセットごとの内訳（日付降順）。セットの並びは各記録内で呼び出し側が並べ替える */
+    /** 記録とセットごとの内訳（日付降順）。同じ日の中は登録した時刻の新しい順（時刻の無い古い記録は後ろ）。セットの並びは各記録内で呼び出し側が並べ替える */
     @Transaction
-    @Query("SELECT * FROM strength ORDER BY date DESC, id DESC")
+    @Query("SELECT * FROM strength ORDER BY date DESC, createdAt DESC, id DESC")
     fun observeAll(): Flow<List<StrengthRecordWithSets>>
 
-    @Query("SELECT * FROM strength ORDER BY date DESC, id DESC")
+    @Query("SELECT * FROM strength ORDER BY date DESC, createdAt DESC, id DESC")
     suspend fun getAll(): List<StrengthEntity>
 
     @Query("SELECT COUNT(*) FROM strength")

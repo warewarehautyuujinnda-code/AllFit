@@ -22,6 +22,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -31,8 +32,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.hinata.fitlog.BuildConfig
+import com.hinata.fitlog.data.AutoBackupState
 import com.hinata.fitlog.data.RecordCounts
+import com.hinata.fitlog.domain.lastBackupLabel
 import com.hinata.fitlog.ui.theme.EspressoScreenHeader
+import java.time.Instant
 
 /**
  * データ画面。書き出し（FR-11）・読み込み（FR-12）・統計（FR-14）。
@@ -55,6 +59,11 @@ fun DataScreen(viewModel: DataViewModel = viewModel()) {
     val importLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri -> uri?.let(viewModel::import) }
+
+    val autoBackup by viewModel.autoBackup.collectAsState()
+    val folderLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocumentTree()
+    ) { uri -> uri?.let(viewModel::setBackupFolder) }
 
     LaunchedEffect(Unit) {
         viewModel.messages.collect { snackbarHostState.showSnackbar(it) }
@@ -117,6 +126,14 @@ fun DataScreen(viewModel: DataViewModel = viewModel()) {
 
             HorizontalDivider(modifier = Modifier.padding(top = 8.dp))
 
+            AutoBackupSection(
+                state = autoBackup,
+                onChooseFolder = { folderLauncher.launch(null) },
+                onStop = viewModel::stopAutoBackup,
+            )
+
+            HorizontalDivider(modifier = Modifier.padding(top = 8.dp))
+
             // 新しいAPKを入れたあと本当に入れ替わったのかを、本人がここで確認できるようにする。
             // Playストア経由ではないので「更新されたはず」を信じるしかない状態を避けたい。
             Text("バージョン", style = MaterialTheme.typography.titleMedium)
@@ -127,6 +144,39 @@ fun DataScreen(viewModel: DataViewModel = viewModel()) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+    }
+}
+
+/** 週1回の自動バックアップ。最後にいつとれたかを、手動の書き出しも含めて出す */
+@Composable
+private fun AutoBackupSection(
+    state: AutoBackupState,
+    onChooseFolder: () -> Unit,
+    onStop: () -> Unit,
+) {
+    val enabled = state.folderUri != null
+    Text("自動バックアップ", style = MaterialTheme.typography.titleMedium)
+    Text(
+        "最終バックアップ: ${lastBackupLabel(state.lastSuccessAt, Instant.now())}",
+        style = MaterialTheme.typography.bodyMedium,
+    )
+    state.error?.let {
+        Text("⚠ $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+    }
+    Text(
+        if (enabled) {
+            "前回から7日たつと、アプリを開いたときに選んだフォルダへ書き出します。古いファイルは消しません。"
+        } else {
+            "フォルダを選ぶと、週1回、全記録を自動で書き出します。"
+        },
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    OutlinedButton(onClick = onChooseFolder, modifier = Modifier.fillMaxWidth()) {
+        Text(if (enabled) "保存先のフォルダを変える" else "保存先のフォルダを選ぶ")
+    }
+    if (enabled) {
+        TextButton(onClick = onStop) { Text("自動バックアップをやめる") }
     }
 }
 

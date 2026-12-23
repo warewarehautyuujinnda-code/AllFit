@@ -2,18 +2,21 @@ package com.hinata.fitlog
 
 import android.app.Application
 import com.hinata.fitlog.data.AppDatabase
+import com.hinata.fitlog.data.AutoBackup
+import com.hinata.fitlog.data.AutoBackupStore
 import com.hinata.fitlog.data.FitLogRepository
 import com.hinata.fitlog.data.GoogleHealthData
 import com.hinata.fitlog.data.GoogleHealthRules
 import com.hinata.fitlog.data.GoogleHealthStore
 import com.hinata.fitlog.data.InputDraftStore
-import com.hinata.fitlog.data.PlanRepository
 import com.hinata.fitlog.data.RestTimer
 import com.hinata.fitlog.data.RunningRepository
 import com.hinata.fitlog.data.ServerSync
+import com.hinata.fitlog.data.ServerSyncRules
 import com.hinata.fitlog.data.ServerSyncStore
 import com.hinata.fitlog.data.StrengthRepository
 import com.hinata.fitlog.data.TabVisibilityStore
+import com.hinata.fitlog.data.MenuChoiceStore
 import com.hinata.fitlog.data.WeightGoalStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -36,7 +39,17 @@ class FitLogApp : Application() {
     val database: AppDatabase by lazy { AppDatabase.getInstance(this) }
 
     /** 4種別をまたぐ操作（書き出し・読み込み・件数）の入り口 */
-    val repository: FitLogRepository by lazy { FitLogRepository(database) }
+    val repository: FitLogRepository by lazy { FitLogRepository(database, weightGoalStore) }
+
+    /** 自動バックアップの保存先フォルダと、最後の結果 */
+    val autoBackupStore: AutoBackupStore by lazy { AutoBackupStore(this) }
+
+    private val autoBackup: AutoBackup by lazy { AutoBackup(this, repository, autoBackupStore) }
+
+    /** アプリを開いたときと、保存先を選んだときに呼ぶ。前回から7日たっていなければ何もしない */
+    fun backUpIfDue() {
+        applicationScope.launch { autoBackup.runIfDue() }
+    }
 
     /** ランニングの記録とGPS内訳をまとめて扱う入り口 */
     val runningRepository: RunningRepository by lazy { RunningRepository(database) }
@@ -56,7 +69,8 @@ class FitLogApp : Application() {
     /** 表示するタブの保存先。設定タブと下部ナビゲーションの両方から同じ値を読む */
     val tabVisibilityStore: TabVisibilityStore by lazy { TabVisibilityStore(this) }
 
-    val planRepository: PlanRepository by lazy { PlanRepository(database) }
+    /** ホームで選んだ、今日の部位・時間・調子の保存先 */
+    val menuChoiceStore: MenuChoiceStore by lazy { MenuChoiceStore(this) }
 
     /** 自宅サーバー（ラズパイ）の送り先・合言葉と、送った結果の保存先 */
     val serverSyncStore: ServerSyncStore by lazy { ServerSyncStore(this) }
@@ -103,7 +117,7 @@ class FitLogApp : Application() {
      *
      * 1. 記録の写しを送る（変わっていれば）
      * 2. Google Health の食事・運動の写しを取る（ラズパイがその場で Google Health から取り直してから返す）
-     * 3. 今日のおすすめを取る
+     * 3. 今日のおすすめを取る（1 で送れなかったときは取らず、前に取れたものを出したままにする）
      *
      * この順にすることで、おすすめが今日の記録・今日の食事まで入った判定になる。
      * 自動（[manual] = false）は Wi-Fi のときだけ取りに行く。すでに動いている途中なら何もしない。
@@ -112,9 +126,13 @@ class FitLogApp : Application() {
         if (!_serverRefreshing.compareAndSet(false, true)) return
         applicationScope.launch {
             try {
-                serverSync.sync(manual = false)
+                val sent = serverSync.sync(manual = false, requireWifi = !manual)
                 serverSync.fetchGoogleHealth(manual = manual)
-                serverSync.fetchJudgment(manual = manual)
+                if (ServerSyncRules.canFetchJudgment(sent.outcome)) {
+                    serverSync.fetchJudgment(manual = manual)
+                } else {
+                    ServerSyncRules.judgmentSkippedMessage(sent)?.let(serverSyncStore::recordJudgmentFailure)
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -126,10 +144,5 @@ class FitLogApp : Application() {
                 _serverRefreshing.value = false
             }
         }
-    }
-
-    override fun onCreate() {
-        super.onCreate()
-        applicationScope.launch { planRepository.syncSeeds() }
     }
 }

@@ -134,7 +134,7 @@ private const val MAX_REPS_FOR_ESTIMATE = 15
 private const val MIN_LOGGED_KCAL = 1_000.0
 private const val MAX_REST_DAYS = 14L
 
-private fun parseDate(text: String): LocalDate? = runCatching { LocalDate.parse(text) }.getOrNull()
+internal fun parseDate(text: String): LocalDate? = runCatching { LocalDate.parse(text) }.getOrNull()
 
 /**
  * 記録から、種目・日ごとの調子を出す。

@@ -11,11 +11,22 @@ on:
 permissions:
   contents: write
 
+# mainへ続けてマージすると複数のビルドが同時に走り、古い方が後から終わると
+# 「最新ビルド」のリリースを古い版で上書きしてしまう。mainでは新しいビルドが
+# 始まったら古い方を止める。ブランチは run_id で別グループにし、互いに止めない。
+concurrency:
+  group: build-apk-${{ github.ref == 'refs/heads/main' && 'main' || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
+      # 自動マージの判定（.github/merge-gate）が壊れていないことを、時間のかかるビルドの前に確かめる
+      - name: Run merge gate tests
+        run: node --test .github/merge-gate/*.test.mjs
 
       - uses: actions/setup-java@v4
         with:

@@ -105,7 +105,7 @@ private val StrengthRouteSaver = listSaver<StrengthRoute, String?>(
 /**
  * @param inputRequest ホームの「今日のおすすめ」から届いた、セット入力画面を開く頼み。無ければ null
  * @param onInputRequestHandled [inputRequest] を受け取って画面を切り替えたら呼ぶ（同じ頼みで二度開かないよう消してもらう）
- * @param onBackToHome ホームのおすすめから開いたセット入力画面で「戻る」を押したときに呼ぶ（ホームへ戻してもらう）
+ * @param onBackToHome ホームのおすすめから開いたセット入力画面で「戻る」を押したときと、今日の記録を保存したときに呼ぶ（ホームへ戻してもらう）
  */
 @Composable
 fun StrengthScreen(
@@ -116,8 +116,6 @@ fun StrengthScreen(
 ) {
     val items by viewModel.items.collectAsState()
     val exercises by viewModel.exercises.collectAsState()
-    val pendingExercises by viewModel.pendingExercises.collectAsState()
-    val weekTargets by viewModel.weekTargets.collectAsState()
 
     var route by rememberSaveable(stateSaver = StrengthRouteSaver) {
         mutableStateOf<StrengthRoute>(StrengthRoute.Calendar)
@@ -193,7 +191,6 @@ fun StrengthScreen(
             records = items,
             exercises = exercises,
             today = today,
-            plannedExercises = pendingExercises,
             snackbarHostState = snackbarHostState,
             onBack = { route = StrengthRoute.Calendar },
             onPick = { ref -> route = StrengthRoute.Input(ref) },
@@ -214,7 +211,6 @@ fun StrengthScreen(
                 description = null,
                 lastRecord = null,
                 lastMemoRecord = null,
-                weekTarget = null,
                 initialSets = original.sets.sortedBy { it.setIndex }.map { set ->
                     SetDraft(
                         weight = set.weight?.let(::inputTextOf).orEmpty(),
@@ -266,7 +262,6 @@ fun StrengthScreen(
                 lastMemoRecord = items.firstOrNull {
                     it.record.ex == ref.ex && !it.record.memo.isNullOrBlank()
                 },
-                weekTarget = weekTargets.firstOrNull { it.exerciseName.trim() == ref.ex.trim() },
                 recommendation = current.recommendation,
                 initialSets = current.prefill,
                 draft = draft,
@@ -286,6 +281,12 @@ fun StrengthScreen(
                     )
                     if (ok) {
                         viewModel.saveDraft(ref.ex, null)
+                        if (current.openedFromHome && selectedDate == DateUtil.today()) {
+                            // 続けて次のおすすめを選べるようホームへ戻る。保存できたことは、ホームの「✓ 済み」で分かる
+                            leaveInput(current)
+                            return@SetInputScreen
+                        }
+                        // 日付を変えて保存したときは「✓ 済み」が付かないので、その日のカレンダーを見せる
                         route = StrengthRoute.Calendar
                     }
                     scope.launch {

@@ -5,6 +5,7 @@ import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -55,6 +56,47 @@ data class StrengthAdvice(
     val message: String = "",
     val exercises: List<ExerciseAdvice> = emptyList(),
     val notes: List<String> = emptyList(),
+    /** 本人が選び直すための選択肢（部位 × 調子）。fitlog-server v12 から。今日もう記録があれば空 */
+    val options: List<StrengthOption>? = null,
+    /** 選ばないときの調子（[MENU_NORMAL] / [MENU_EASY]）。コンディションが控えめ・回復の日は easy */
+    @SerialName("default_intensity") val defaultIntensity: String = MENU_NORMAL,
+    @SerialName("warmup_minutes") val warmupMinutes: Double = 5.0,
+    /** 1回で1部位にやるセット数の上限。時間が余ってもこれ以上は足さない */
+    @SerialName("session_sets_cap") val sessionSetsCap: Int = 10,
+)
+
+const val MENU_NORMAL = "normal"
+const val MENU_EASY = "easy"
+
+/** 部位の選択肢1つ（例: 胸・三頭） */
+@Serializable
+data class StrengthOption(
+    /** chest_day / back_day / leg_day など。選んだものを覚えておくのに使う */
+    val day: String,
+    val label: String,
+    /** その日の中心の部位（BodyPart の id）。時間が足りないときは、この部位の種目を優先して残す */
+    @SerialName("main_part") val mainPart: String = "",
+    /** ラズパイの今日のおすすめなら true */
+    val recommended: Boolean = false,
+    /** 前にこの部位をやった日（yyyy-MM-dd） */
+    @SerialName("last_date") val lastDate: String? = null,
+    @SerialName("min_rest_days") val minRestDays: Int = 2,
+    /** 選ぶ前に知っておくこと（例: 睡眠不足の日は脚の筋力が落ちやすい） */
+    val cautions: List<String> = emptyList(),
+    /** 調子（[MENU_NORMAL] / [MENU_EASY]）ごとのメニュー */
+    val menus: Map<String, StrengthMenu> = emptyMap(),
+    /** この部位をやる場合のランの案内 */
+    val run: RunAdvice? = null,
+)
+
+@Serializable
+data class StrengthMenu(
+    val exercises: List<ExerciseAdvice> = emptyList(),
+    /** 時間が余ったときに足せる種目 */
+    val extras: List<ExerciseAdvice> = emptyList(),
+    val notes: List<String> = emptyList(),
+    /** 「あと何セット足す」の案内。時間を選んだときは矛盾するので出さない */
+    @SerialName("volume_notes") val volumeNotes: List<String> = emptyList(),
 )
 
 /** 種目ごとの今日の目標 */
@@ -72,6 +114,11 @@ data class ExerciseAdvice(
     /** 前回の記録（例: 50kg × 12/12/12回（最後 RPE 8）） */
     val last: String = "",
     val reason: String = "",
+    /** 部位（BodyPart の id）・種類（多関節 / 単関節）・かかる時間の目安。メニューを時間に合わせるのに使う */
+    val part: String? = null,
+    val kind: String = "",
+    @SerialName("minutes_per_set") val minutesPerSet: Double = 3.0,
+    @SerialName("setup_minutes") val setupMinutes: Double = 1.5,
 )
 
 /** 今日のラン */

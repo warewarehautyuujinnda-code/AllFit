@@ -11,8 +11,7 @@ import kotlinx.serialization.Serializable
  * 「その種目がどういうものか」を持つ。同じベンチプレスでもナロー・ワイドで別物なので、
  * どういうパターンか・どういう意識やフォームで行うかを [description] に書き残せるようにしてある。
  *
- * 種目名（[name]）が記録（[StrengthEntity.ex]）や週次計画（[WeeklyStrengthTargetEntity.exerciseName]）と
- * 種目を結ぶキー。種目の性質（プロパティ）を増やすときはこのテーブルに列を足す。書き出しJSONにも
+ * 種目名（[name]）が記録（[StrengthEntity.ex]）と種目を結ぶキー。種目の性質（プロパティ）を増やすときはこのテーブルに列を足す。書き出しJSONにも
  * 含めるので、AI に渡したときに記録と説明を突き合わせて読める。
  *
  * 一覧からの削除は [hiddenAt] を入れる論理削除だけで行い、行も記録も消さない（AGENTS.md の絶対ルール）。

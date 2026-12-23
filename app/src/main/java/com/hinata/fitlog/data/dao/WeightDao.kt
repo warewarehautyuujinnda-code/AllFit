@@ -9,11 +9,11 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface WeightDao {
-    /** 履歴を日付降順で取得（FR-09） */
-    @Query("SELECT * FROM weight ORDER BY date DESC, id DESC")
+    /** 履歴を日付降順で取得（FR-09） 同じ日の中は登録した時刻の新しい順（時刻の無い古い記録は後ろ） */
+    @Query("SELECT * FROM weight ORDER BY date DESC, createdAt DESC, id DESC")
     fun observeAll(): Flow<List<WeightEntity>>
 
-    @Query("SELECT * FROM weight ORDER BY date DESC, id DESC")
+    @Query("SELECT * FROM weight ORDER BY date DESC, createdAt DESC, id DESC")
     suspend fun getAll(): List<WeightEntity>
 
     @Query("SELECT COUNT(*) FROM weight")

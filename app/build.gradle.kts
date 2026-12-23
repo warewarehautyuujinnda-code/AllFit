@@ -117,6 +117,11 @@ android {
     }
 }
 
+// DB の構造を版ごとに app/schemas へ書き出す。次に版を上げるときの、前の版の正解として残す
+ksp {
+    arg("room.schemaLocation", "$projectDir/schemas")
+}
+
 dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
@@ -148,4 +153,7 @@ dependencies {
 
     // 単体テスト。domain パッケージは Android に依存しないため JVM 上でそのまま動かせる
     testImplementation(libs.junit)
+    // DB のマイグレーションは Android の SQLite が要るので、JVM 上で動く代わりの Android を使う
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.test.core)
 }

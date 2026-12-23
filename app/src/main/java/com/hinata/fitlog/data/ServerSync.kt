@@ -42,47 +42,48 @@ class ServerSync(
 
     /**
      * 記録を送る。
-     * @param manual 設定画面の「今すぐ送る」なら true。Wi-Fi かどうか・中身が変わったかに関係なく送る
-     * @return 画面に出す結果の文言
+     * @param manual 設定画面の「今すぐ送る」なら true。中身が変わっていなくても送る
+     * @param requireWifi true なら Wi-Fi のときだけ送る
+     * @return 結果の種類と、画面に出す文言
      */
-    suspend fun sync(manual: Boolean): String = withContext(Dispatchers.IO) {
+    suspend fun sync(manual: Boolean, requireWifi: Boolean = !manual): SyncResult = withContext(Dispatchers.IO) {
         mutex.withLock {
             val settings = store.settings.value
             val base = ServerSyncRules.normalizeBase(settings.baseUrl)
             if (base == null || settings.token.isBlank()) {
-                return@withLock "送り先と合言葉が設定されていません"
+                return@withLock SyncResult(SyncOutcome.SKIPPED, "送り先と合言葉が設定されていません")
             }
-            if (!manual && !isOnWifi()) {
-                return@withLock "Wi-Fi ではないので送りませんでした"
+            if (requireWifi && !isOnWifi()) {
+                return@withLock SyncResult(SyncOutcome.SKIPPED, "Wi-Fi ではないので送りませんでした")
             }
 
             val json = repository.exportForServer()
             val hash = ServerSyncRules.contentHash(json)
             if (!manual && hash == store.lastSentHash) {
-                return@withLock "前回から変わっていないので送りませんでした"
+                return@withLock SyncResult(SyncOutcome.UNCHANGED, "前回から変わっていないので送りませんでした")
             }
 
             try {
                 confirmHome(base, settings.token, skipped = "送りませんでした")?.let { text ->
                     store.recordFailure(text)
-                    return@withLock text
+                    return@withLock SyncResult(SyncOutcome.FAILED, text)
                 }
                 val (code, body) = post(ServerSyncRules.manualUrl(base), settings.token, json)
                 val serverMessage = messageOf(body)
                 if (code in 200..299) {
                     val text = serverMessage ?: "送りました"
                     store.recordSuccess(Instant.now().toString(), text, hash)
-                    text
+                    SyncResult(SyncOutcome.SENT, text)
                 } else {
                     val text = "送れませんでした（HTTP $code）" + (serverMessage?.let { ": $it" } ?: "")
                     store.recordFailure(text)
-                    text
+                    SyncResult(SyncOutcome.FAILED, text)
                 }
             } catch (e: IOException) {
                 // つながらない・時間切れ・http が許可されていない（UnknownServiceException）など
                 val text = "ラズパイにつながりませんでした（家の Wi-Fi にいるか、送り先が合っているか確かめてください）"
                 store.recordFailure(text)
-                text
+                SyncResult(SyncOutcome.FAILED, text)
             }
         }
     }
