@@ -42,6 +42,7 @@ import com.hinata.fitlog.domain.mealSourceLabel
 import com.hinata.fitlog.domain.pfcBalanceOf
 import com.hinata.fitlog.ui.common.DatePickerField
 import com.hinata.fitlog.ui.common.DateUtil
+import com.hinata.fitlog.ui.common.rememberRecordDate
 import com.hinata.fitlog.ui.common.GoogleHealthStatusLine
 import com.hinata.fitlog.ui.common.RecordCard
 import com.hinata.fitlog.ui.theme.EspressoScreenHeader
@@ -58,7 +59,7 @@ fun MealScreen(viewModel: MealViewModel = viewModel()) {
     val totals by viewModel.todayTotals.collectAsState()
     val googleHealthStatus by viewModel.googleHealthStatus.collectAsState()
 
-    var date by rememberSaveable { mutableStateOf(DateUtil.today()) }
+    var date by rememberRecordDate()
     var name by rememberSaveable { mutableStateOf("") }
     var kcal by rememberSaveable { mutableStateOf("") }
     var protein by rememberSaveable { mutableStateOf("") }

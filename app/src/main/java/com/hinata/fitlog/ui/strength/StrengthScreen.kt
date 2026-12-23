@@ -17,6 +17,7 @@ import com.hinata.fitlog.domain.BodyPart
 import com.hinata.fitlog.domain.ExerciseRef
 import com.hinata.fitlog.domain.partOfExerciseName
 import com.hinata.fitlog.ui.common.DateUtil
+import com.hinata.fitlog.ui.common.rememberRecordDate
 import java.time.LocalDate
 import kotlinx.coroutines.launch
 
@@ -112,7 +113,7 @@ fun StrengthScreen(
     var route by rememberSaveable(stateSaver = StrengthRouteSaver) {
         mutableStateOf<StrengthRoute>(StrengthRoute.Calendar)
     }
-    var selectedDate by rememberSaveable { mutableStateOf(DateUtil.today()) }
+    var selectedDate by rememberRecordDate()
 
     // 画面を切り替えても同じ状態を使い回すので、保存直後のメッセージが遷移先で出せる
     val snackbarHostState = remember { SnackbarHostState() }

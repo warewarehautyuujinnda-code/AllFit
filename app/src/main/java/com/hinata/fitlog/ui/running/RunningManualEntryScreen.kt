@@ -31,7 +31,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.hinata.fitlog.domain.formatPace
 import com.hinata.fitlog.ui.common.DatePickerField
-import com.hinata.fitlog.ui.common.DateUtil
+import com.hinata.fitlog.ui.common.rememberRecordDate
 import kotlinx.coroutines.launch
 
 /**
@@ -44,7 +44,7 @@ fun RunningManualEntryScreen(
     onBack: () -> Unit,
     onSave: (date: String, distText: String, minText: String, memoText: String) -> Boolean,
 ) {
-    var date by rememberSaveable { mutableStateOf(DateUtil.today()) }
+    var date by rememberRecordDate()
     var dist by rememberSaveable { mutableStateOf("") }
     var minutes by rememberSaveable { mutableStateOf("") }
     var memo by rememberSaveable { mutableStateOf("") }
