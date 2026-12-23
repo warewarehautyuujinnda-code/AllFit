@@ -43,6 +43,7 @@ import com.hinata.fitlog.data.entity.WeightEntity
 import com.hinata.fitlog.domain.formatAmount
 import com.hinata.fitlog.ui.common.DatePickerField
 import com.hinata.fitlog.ui.common.DateUtil
+import com.hinata.fitlog.ui.common.rememberRecordDate
 import com.hinata.fitlog.ui.common.RecordCard
 import com.hinata.fitlog.ui.home.WeightChart
 import com.hinata.fitlog.ui.theme.EspressoScreenHeader
@@ -55,7 +56,7 @@ fun WeightScreen(viewModel: WeightViewModel = viewModel()) {
     val period by viewModel.period.collectAsState()
     val goal by viewModel.goal.collectAsState()
 
-    var date by rememberSaveable { mutableStateOf(DateUtil.today()) }
+    var date by rememberRecordDate()
     var weight by rememberSaveable { mutableStateOf("") }
     var showGoalDialog by remember { mutableStateOf(false) }
     // 記録が増えても入力欄が押し下げられないよう、一覧は既定で畳んでおく
