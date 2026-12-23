@@ -62,6 +62,7 @@ object EspressoColors {
     // グラフ・進捗バー
     val ProgressTrack = Color(0xFF2B2824)
     val ChartLine = SandGold
+    val ChartAverageLine = CreamText
     val ChartGoalLine = Color(0x999A938A)
     val ChartGridLine = Hairline
     val ChartAxisText = StoneMutedText

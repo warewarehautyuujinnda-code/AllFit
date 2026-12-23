@@ -24,7 +24,7 @@ data class RecordCounts(
  * 個々の記録画面は各 DAO を直接使うが、書き出し・読み込み・件数は
  * 4テーブルを横断するため、ここに集約して各画面から重複した知識を持たせない。
  */
-class FitLogRepository(private val db: AppDatabase) {
+class FitLogRepository(private val db: AppDatabase, private val weightGoalStore: WeightGoalStore) {
 
     private val weightDao = db.weightDao()
     private val strengthDao = db.strengthDao()
@@ -80,6 +80,7 @@ class FitLogRepository(private val db: AppDatabase) {
             strengthSet = strengthSetDao.getAll(),
             runningPoint = runningPointDao.getAll(),
             exercise = exerciseDao.getAll(),
+            weightGoalKg = weightGoalStore.goal.value,
         )
         exportJson.encodeToString(FitLogBackup.serializer(), backup)
     }
@@ -160,6 +161,10 @@ class FitLogRepository(private val db: AppDatabase) {
                 strengthSetDao.upsertAll(keepKnownRpe(backup.strengthSet, strengthSetDao.getAll()))
                 runningPointDao.upsertAll(backup.runningPoint)
                 importExercises(backup.exercise)
+            }
+            // 端末で設定済みの目標は、古いバックアップで上書きしない
+            if (weightGoalStore.goal.value == null) {
+                backup.weightGoalKg?.takeIf { it.isFinite() && it > 0.0 }?.let(weightGoalStore::set)
             }
             backup
         }
