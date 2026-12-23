@@ -31,6 +31,21 @@ class ServerSyncRulesTest {
         )
     }
 
+    // ----- 送れなかった日のおすすめ（Issue #123） -----
+
+    @Test
+    fun `おすすめを取りに行くのは、送れたときと変わっていないときだけ`() {
+        val allowed = SyncOutcome.entries.filter(ServerSyncRules::canFetchJudgment)
+        assertEquals(listOf(SyncOutcome.SENT, SyncOutcome.UNCHANGED), allowed)
+    }
+
+    @Test
+    fun `送れなかったときだけ、理由を添えて知らせる`() {
+        val failed = ServerSyncRules.judgmentSkippedMessage(SyncResult(SyncOutcome.FAILED, "つながりませんでした"))
+        assertTrue(failed.orEmpty(), failed!!.contains("まだ送れていない") && failed.contains("つながりませんでした"))
+        assertNull(ServerSyncRules.judgmentSkippedMessage(SyncResult(SyncOutcome.SKIPPED, "Wi-Fi ではない")))
+    }
+
     // ----- 自宅のラズパイかの答え合わせ（Issue #122） -----
 
     @Test
