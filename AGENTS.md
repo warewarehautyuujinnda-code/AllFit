@@ -66,7 +66,7 @@
   返事の形を変えたら、ラズパイ側の `schema_version` と `JudgmentRules.SUPPORTED_SCHEMA` を合わせて上げる。
 - Google Health の食事（カロリー・PFC）と運動（ラン）は、ラズパイが Google Health API で取り込んでいる。
   FitLog はラズパイの `GET /api/google-health`（合言葉は同じ `X-FitLog-Token`、fitlog-server v9 から）でその写しを受け取り、
-  ホームの摂取カロリー・食事タブ・ランニングタブ・今週のラン目標に出す（Issue #117）。
+  ホームの摂取カロリー・食事タブ・ランニングタブに出す（Issue #117）。
   - アプリを開いたときと「更新」で「送る → Google Health の写しを取る → 今日のおすすめを取る」の順で動く（`FitLogApp.refreshFromServer`）。
     取るときは `refresh=1` を付け、ラズパイにその場で直近の分を Google Health から取り直してもらう（cron の3時間おきを待たない）。
   - 写しは `GoogleHealthStore`（ファイル）に保存して家の外でも出す。正は Google Health なので Room には載せず、

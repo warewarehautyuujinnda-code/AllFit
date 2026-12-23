@@ -12,14 +12,8 @@ import com.hinata.fitlog.domain.TodayMenu
 import com.hinata.fitlog.domain.todayMenuOf
 import com.hinata.fitlog.domain.TrendPeriod
 import com.hinata.fitlog.domain.WeightTrend
-import com.hinata.fitlog.domain.WeeklyGoalSummary
 import com.hinata.fitlog.domain.homeSummaryOf
-import com.hinata.fitlog.domain.runHistoryOf
 import com.hinata.fitlog.domain.weightTrendOf
-import com.hinata.fitlog.domain.runningDistanceOf
-import com.hinata.fitlog.domain.strengthProgressOf
-import com.hinata.fitlog.domain.weekStartOf
-import com.hinata.fitlog.domain.weeklyPlanFor
 import com.hinata.fitlog.ui.common.DateUtil
 import com.hinata.fitlog.ui.common.currentDateFlow
 import java.time.LocalDate
@@ -68,40 +62,8 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     /** 目標体重(kg)。設定の入り口は体重タブにあり、ここでは表示にだけ使う */
     val weightGoal: StateFlow<Double?> = (app as FitLogApp).weightGoalStore.goal
 
-    private val planRepository = (app as FitLogApp).planRepository
-    private val strengthRecords = db.strengthDao().observeAll()
-    /** FitLog のランと、Google Health にだけあるラン（同じランは1回として数える） */
-    private val runningRecords = combine(db.runningDao().observeAll(), googleHealth) { local, gh ->
-        runHistoryOf(local, gh?.exercise.orEmpty()).records
-    }
     private val currentDate = currentDateFlow()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LocalDate.now())
-
-    private val planContextWithoutDate = combine(
-        planRepository.observeGoals(),
-        planRepository.observeWeeklyPlans(),
-        planRepository.observeStrengthTargets(),
-    ) { goals, plans, targets -> Triple(goals, plans, targets) }
-
-    private val planContext = combine(planContextWithoutDate, currentDate) { context, date -> context to date }
-
-    val weeklyGoalSummary: StateFlow<WeeklyGoalSummary> = combine(
-        planContext, strengthRecords, runningRecords, weights, weightGoal,
-    ) { (context, date), strengthRecs, runningRecs, weightRecs, wGoal ->
-        val (goals, plans, targets) = context
-        val weekStart = weekStartOf(date)
-        val plan = weeklyPlanFor(plans, weekStart)
-        val latestGoal = goals.maxByOrNull { it.createdAt }
-        WeeklyGoalSummary(
-            goalTitle = latestGoal?.title,
-            goalTargetDate = latestGoal?.targetDate,
-            strength = plan?.let { strengthProgressOf(targets, strengthRecs, weekStart) },
-            runningActualKm = plan?.targetRunningKm?.let { runningDistanceOf(runningRecs, weekStart) },
-            runningTargetKm = plan?.targetRunningKm,
-            weightCurrent = weightRecs.firstOrNull()?.weight,
-            weightGoal = wGoal,
-        )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), WeeklyGoalSummary())
 
     private val serverSyncStore = (app as FitLogApp).serverSyncStore
 

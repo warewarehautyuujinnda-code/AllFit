@@ -7,7 +7,6 @@ import com.hinata.fitlog.data.GoogleHealthData
 import com.hinata.fitlog.data.GoogleHealthRules
 import com.hinata.fitlog.data.InputDraftStore
 import com.hinata.fitlog.data.GoogleHealthStore
-import com.hinata.fitlog.data.PlanRepository
 import com.hinata.fitlog.data.RestTimer
 import com.hinata.fitlog.data.RunningRepository
 import com.hinata.fitlog.data.ServerSync
@@ -60,8 +59,6 @@ class FitLogApp : Application() {
 
     /** ホームで選んだ、今日の部位・時間・調子の保存先 */
     val menuChoiceStore: MenuChoiceStore by lazy { MenuChoiceStore(this) }
-
-    val planRepository: PlanRepository by lazy { PlanRepository(database) }
 
     /** 自宅サーバー（ラズパイ）の送り先・合言葉と、送った結果の保存先 */
     val serverSyncStore: ServerSyncStore by lazy { ServerSyncStore(this) }
@@ -135,10 +132,5 @@ class FitLogApp : Application() {
                 _serverRefreshing.value = false
             }
         }
-    }
-
-    override fun onCreate() {
-        super.onCreate()
-        applicationScope.launch { planRepository.syncSeeds() }
     }
 }

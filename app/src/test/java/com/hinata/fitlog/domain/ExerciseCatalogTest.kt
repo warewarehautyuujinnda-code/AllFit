@@ -40,9 +40,9 @@ class ExerciseCatalogTest {
 
         assertEquals(
             listOf("スクワット"),
-            exercisePickerRows(records, null, emptySet(), exercises).map { it.ex },
+            exercisePickerRows(records, null, exercises).map { it.ex },
         )
-        assertTrue(exercisePickerRows(records, BodyPart.CHEST, emptySet(), exercises).isEmpty())
+        assertTrue(exercisePickerRows(records, BodyPart.CHEST, exercises).isEmpty())
     }
 
     @Test
@@ -51,15 +51,15 @@ class ExerciseCatalogTest {
         val exercises = listOf(exercise("ベンチプレス", hiddenAt = "2026-09-02T00:00:00Z"))
 
         // 一覧からは消えるが、集計に使う記録は1件もフィルタされない
-        assertTrue(exercisePickerRows(records, null, emptySet(), exercises).isEmpty())
+        assertTrue(exercisePickerRows(records, null, exercises).isEmpty())
         assertEquals(1, dayStrengthOf(records, "2026-09-01").exercises.size)
     }
 
     @Test
-    fun `一覧から削除した種目は計画に入っていても出さない`() {
+    fun `一覧から削除した種目は記録が無くても出さない`() {
         val exercises = listOf(exercise("ベンチプレス", hiddenAt = "2026-09-02T00:00:00Z"))
         assertTrue(
-            exercisePickerRows(emptyList(), null, setOf("ベンチプレス"), exercises).isEmpty()
+            exercisePickerRows(emptyList(), null, exercises).isEmpty()
         )
     }
 
@@ -69,11 +69,11 @@ class ExerciseCatalogTest {
         val exercises = listOf(exercise("ベンチプレス", part = "chest", description = "ワイドグリップ"))
         assertEquals(
             listOf("ベンチプレス"),
-            exercisePickerRows(records, BodyPart.CHEST, emptySet(), exercises).map { it.ex },
+            exercisePickerRows(records, BodyPart.CHEST, exercises).map { it.ex },
         )
         assertEquals(
             listOf("ベンチプレス"),
-            exercisePickerRows(records, BodyPart.CHEST, emptySet(), emptyList()).map { it.ex },
+            exercisePickerRows(records, BodyPart.CHEST, emptyList()).map { it.ex },
         )
     }
 
@@ -86,7 +86,7 @@ class ExerciseCatalogTest {
         )
         assertEquals(
             listOf("ナローベンチプレス"),
-            exercisePickerRows(emptyList(), BodyPart.CHEST, emptySet(), exercises).map { it.ex },
+            exercisePickerRows(emptyList(), BodyPart.CHEST, exercises).map { it.ex },
         )
     }
 
@@ -95,9 +95,9 @@ class ExerciseCatalogTest {
         val exercises = listOf(exercise("デッドリフト"))
         assertEquals(
             listOf("デッドリフト"),
-            exercisePickerRows(emptyList(), BodyPart.BACK, emptySet(), exercises).map { it.ex },
+            exercisePickerRows(emptyList(), BodyPart.BACK, exercises).map { it.ex },
         )
-        assertTrue(exercisePickerRows(emptyList(), BodyPart.LEG, emptySet(), exercises).isEmpty())
+        assertTrue(exercisePickerRows(emptyList(), BodyPart.LEG, exercises).isEmpty())
     }
 
     @Test
@@ -106,7 +106,7 @@ class ExerciseCatalogTest {
         val exercises = listOf(exercise("スクワット", part = "leg"))
         assertEquals(
             listOf("スクワット"),
-            exercisePickerRows(records, BodyPart.LEG, emptySet(), exercises).map { it.ex },
+            exercisePickerRows(records, BodyPart.LEG, exercises).map { it.ex },
         )
     }
 
@@ -114,7 +114,7 @@ class ExerciseCatalogTest {
 
     @Test
     fun `空の種目名は保存できない`() {
-        assertEquals("種目名を入力してください", exerciseNameError("  ", null, emptySet(), emptySet()))
+        assertEquals("種目名を入力してください", exerciseNameError("  ", null, emptySet()))
     }
 
     @Test
@@ -132,7 +132,7 @@ class ExerciseCatalogTest {
 
     @Test
     fun `一覧から削除した種目とぶつかるときは戻し方を伝える`() {
-        val message = exerciseNameError("スクワット", "ベンチプレス", emptySet(), setOf("スクワット"))
+        val message = exerciseNameError("スクワット", "ベンチプレス", setOf("スクワット"))
         assertTrue(message!!.contains("一覧から削除した種目"))
     }
 

@@ -137,7 +137,7 @@ class GoogleHealthMergeTest {
         assertFalse(history.isFromGoogleHealth(history.records.last()))
         assertEquals(6.0, fromGh.dist, 1e-9)
         assertEquals(29.5, fromGh.min!!, 1e-9)
-        assertEquals(11.0, runningDistanceOf(history.records, "2026-12-08"), 1e-9)
+        assertEquals(11.0, history.records.sumOf { it.dist }, 1e-9)
     }
 
     @Test
