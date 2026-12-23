@@ -10,6 +10,7 @@ const text = {
   merged: (s) => `**自動マージの判定: マージした**（${short(s.headSha)}）`,
   human: (s, reasons) => `**自動マージの判定: 本人確認待ち**（${short(s.headSha)}）\n\n`
     + `確認には合格した。次の理由で、マージは作者本人が行う。\n\n${list(reasons)}`,
+  unknown: (e) => `**自動マージの判定: 判定できなかった**\n\nマージはしていない。もう一度判定が必要。\n\n- ${e.message}`,
   block: (s, reasons) => `**自動マージの判定: マージしない**（${short(s.headSha)}）\n\n${list(reasons)}`,
 };
 
@@ -42,6 +43,7 @@ export async function processPulls({ api, mode, log }) {
       await api.comment(number, text.merged(s));
     } catch (e) {
       errors.push(`#${number}: ${e.message}`);
+      if (merged !== number) await api.comment(number, text.unknown(e)).catch((c) => log(`#${number}: ${c.message}`));
     }
   }
 

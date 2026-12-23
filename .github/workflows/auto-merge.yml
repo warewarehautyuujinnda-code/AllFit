@@ -9,15 +9,16 @@ permissions:
   actions: write
   checks: read
   statuses: read
-# 待機中の実行が置き換わっても、毎回すべての候補を調べるので取りこぼさない
-concurrency:
-  group: auto-merge
-  cancel-in-progress: false
 jobs:
   gate:
     if: github.event_name == 'workflow_dispatch' || (github.event.context == 'ai-review' && github.event.state == 'success')
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    # 1件ずつ動かす。待機中の実行が置き換わっても、毎回すべての候補を調べるので取りこぼさない。
+    # 関係のない status の実行に置き換えられないよう、if を通ったジョブだけに掛ける。
+    concurrency:
+      group: auto-merge
+      cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
         with:

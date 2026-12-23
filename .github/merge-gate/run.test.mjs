@@ -71,6 +71,7 @@ test('状態を読めない PR はマージせず、ほかを調べてから異�
   await assert.rejects(f.run(), /HTTP 502/);
   assert.deepEqual(f.calls.merge, [[2, 'abc']]);
   assert.equal(f.calls.buildMain.length, 1);
+  assert.match(f.calls.comment.find(([n]) => n === 1)[1], /判定できなかった/);
 });
 
 test('main のビルド失敗で Issue を作り、異常終了する', async () => {

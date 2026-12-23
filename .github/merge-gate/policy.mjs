@@ -1,49 +1,75 @@
 // 自動マージしてよいファイルだけを挙げる。ここに無いものは、すべて本人が確認する。
-const AUTO_PATHS = [
-  /^app\/src\/main\/java\/com\/hinata\/fitlog\/(ui|domain)\//,
+const APP = 'app/src/main/java/com/hinata/fitlog/';
+const TESTS = 'app/src/test/java/com/hinata/fitlog/';
+
+/**
+ * 表示だけを担い、保存する値・日付・削除する対象に影響しないことを確かめたファイル。
+ * 画面のファイルでも、入力・日付・削除・記録画面への受け渡しに関わるものは入れない。
+ * 足すときは、使われている先まで見て確かめ、作者本人の確認を受ける。
+ */
+export const AUTO_SOURCES = [
+  'domain/PersonalInsights',
+  'domain/PlanProgress',
+  'domain/RunningStats',
+  'domain/Stats',
+  'domain/TrendPeriod',
+  'domain/WeightAxis',
+  'ui/common/GoogleHealthStatusLine',
+  'ui/feedback/FeedbackAnnotateScreen',
+  'ui/feedback/FeedbackButton',
+  'ui/feedback/FeedbackCapture',
+  'ui/home/WeightChart',
+  'ui/running/GoogleHealthRunDetailScreen',
+  'ui/running/RunningChart',
+  'ui/running/RunningWeekCalendar',
+  'ui/strength/ExerciseTrendScreen',
+  'ui/strength/InsightScreen',
+  'ui/strength/StrengthColors',
+  'ui/theme/EspressoColors',
+  'ui/theme/EspressoComponents',
+  'ui/theme/Theme',
+];
+
+const AUTO_OTHERS = [
   /^app\/src\/main\/res\/(drawable|mipmap|values|font)[^/]*\//,
-  /^app\/src\/test\/java\/com\/hinata\/fitlog\/(ui|domain)\//,
   /^docs\//,
 ];
 
-// 許可パスの中でも、保存される値そのものを作るもの
-const HUMAN_PATHS = [
-  /\/(domain|ui\/common)\/(RunSessionAccumulator|RecordDate|RecordDateState|NumberInput)(Test)?\.kt$/,
-];
-
-// 記録の追加・更新・削除・書き出し・読み込み・送信。
+// 許可したファイルに、記録や送信を扱うコードが入った（入っていた）場合に気づくための検査。
 // `dao.upsert(` に続く行だけの変更も拾うため、差分ではなくファイル全体に当てる。
-const DATA_CALLS = [
-  /\b(dao|\w+Dao|repository|\w+Repository)\s*\??\.\s*(?!observe)\w+\s*\(/,
-  /\b(ServerSync|ServerSyncStore|FitLogBackup|SharedPreferences|RunTrackingController)\b/,
-  /\b(serverSync|serverStore|serverSyncStore)\b/, // 変数経由の送信・送信先の変更
-  // 画面から ViewModel 経由で記録を書く呼び出し
-  /\bviewModel\s*(\??\.|::)\s*(save|delete|update|add|hide|import|export)/,
-  /\b(refreshFromServer|deleteDatabase|openOrCreateDatabase|deleteRecursively|HttpURLConnection)\b/,
+const DATA_ACCESS = [
+  /\b\w*(Dao|Database|Repository|Store|ServerSync)\b/i,
+  /\bdb\b/,
+  /\bcom\.hinata\.fitlog\.data\.(?!entity\.|GoogleHealth(Meal|Exercise|Rules|StatusUi)\b)/,
+  /\bcom\.hinata\.fitlog\.running\./,
+  /\b(FitLogApp|FitLogBackup|SharedPreferences|refreshFromServer)\b/,
+  /\b(execSQL|clearAllTables|getSharedPreferences|openFileOutput|FileOutputStream|openConnection|HttpURLConnection)\b/,
+  /\b(deleteRecursively|openOrCreateDatabase|contentResolver|startActivity)\b/,
+  /\.delete\w*\s*\(/,
+  /\bviewModel\s*(\??\.|::)\s*(save|delete|update|add|hide|import|export|set|clear|send|refresh)/,
+  /\bon(Save|Delete|Hide|Add|Update|Clear|Edit|Record)\w*/,
 ];
 
-const isAutoPath = (path) =>
-  AUTO_PATHS.some((re) => re.test(path)) && !HUMAN_PATHS.some((re) => re.test(path));
-
-const isAppKotlin = (path) => path.startsWith('app/src/main/') && path.endsWith('.kt');
+const autoSourceOf = (path) => AUTO_SOURCES.some((name) => path === `${APP}${name}.kt`);
+const autoTestOf = (path, status) =>
+  status === 'added'
+    ? /^(domain|ui)\/.+Test\.kt$/.test(path.startsWith(TESTS) ? path.slice(TESTS.length) : '')
+    : AUTO_SOURCES.some((name) => path === `${TESTS}${name}Test.kt`);
 
 function reasonFor(file) {
-  const paths = [file.filename, file.previousFilename].filter(Boolean);
-  const outside = paths.find((path) => !isAutoPath(path));
+  const { filename, previousFilename, status, before, after } = file;
+  const outside = [filename, previousFilename].filter(Boolean).find((path) =>
+    !autoSourceOf(path) && !autoTestOf(path, status) && !AUTO_OTHERS.some((re) => re.test(path)));
   if (outside) return `${outside}: 自動マージの対象外のファイル`;
-  if (file.status === 'removed' && file.filename.startsWith('app/src/test/')) {
-    return `${file.filename}: テストの削除`;
-  }
-  if (!paths.some(isAppKotlin)) return null;
 
-  const contents = [];
-  if (file.status !== 'added') contents.push(file.before);
-  if (file.status !== 'removed') contents.push(file.after);
-  if (contents.some((text) => typeof text !== 'string')) {
-    return `${file.filename}: 中身を読めない`;
-  }
-  if (contents.some((text) => DATA_CALLS.some((re) => re.test(text)))) {
-    return `${file.filename}: 記録の保存・削除・送信などを扱うファイル`;
+  const code = [filename, previousFilename].some((path) => path?.startsWith('app/src/') && path.endsWith('.kt'));
+  if (code && !['added', 'modified'].includes(status)) return `${filename}: コードかテストの削除・移動`;
+  if (!autoSourceOf(filename)) return null;
+
+  const contents = status === 'added' ? [after] : [before, after];
+  if (contents.some((text) => typeof text !== 'string')) return `${filename}: 中身を読めない`;
+  if (contents.some((text) => DATA_ACCESS.some((re) => re.test(text)))) {
+    return `${filename}: 記録の保存・削除・送信などを扱うコードがある`;
   }
   return null;
 }

@@ -37,9 +37,23 @@ function latestBuild(checkRuns) {
   return last.conclusion === 'success' ? 'success' : 'failure';
 }
 
+// main の結果は main の実行だけで判断する。コミットで探すと、同じコミットから切った
+// ブランチのビルド（試用版）の成功が、main の失敗を隠してしまう。
+const stateOfRun = (run) => {
+  if (!run) return 'missing';
+  if (run.status !== 'completed') return 'pending';
+  return run.conclusion === 'success' ? 'success' : 'failure';
+};
+
 export function createApi({ gh, repo, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
   const buildOf = async (ref) =>
     latestBuild((await gh(`commits/${ref}/check-runs?check_name=build&per_page=100`)).check_runs);
+
+  const mainBuildOf = async () => {
+    const { sha } = await gh('commits/main');
+    const { workflow_runs: runs } = await gh(`${WORKFLOW}/runs?branch=main&head_sha=${sha}&per_page=1`);
+    return stateOfRun(runs[0]);
+  };
 
   const aiReviewOf = async (sha) => {
     const { statuses } = await gh(`commits/${sha}/status?per_page=100`);
@@ -85,7 +99,7 @@ export function createApi({ gh, repo, sleep = (ms) => new Promise((r) => setTime
         gh(`pulls/${number}/files?per_page=100`, { paginate: true }),
         buildOf(headSha),
         aiReviewOf(headSha),
-        buildOf('main'),
+        mainBuildOf(),
         gh(`issues/${number}/comments?per_page=100`, { paginate: true }),
         gh('graphql', { body: {
           query: `query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createApi } from './github.mjs';
 
-const UI = 'app/src/main/java/com/hinata/fitlog/ui/A.kt';
+const UI = 'app/src/main/java/com/hinata/fitlog/ui/home/WeightChart.kt';
 const run = (o) => ({ app: { slug: 'github-actions' }, name: 'build', status: 'completed', conclusion: 'success', started_at: '2026-01-01T00:00:00Z', ...o });
 
 function setup(over = {}) {
@@ -13,7 +13,8 @@ function setup(over = {}) {
     'pulls/1/files': [{ filename: UI, status: 'modified' }],
     'compare/main...abc': { behind_by: 0, merge_base_commit: { sha: 'base' } },
     'commits/abc/check-runs': { check_runs: [run()] },
-    'commits/main/check-runs': { check_runs: [run()] },
+    'commits/main': { sha: 'm' },
+    'actions/workflows/build-apk.yml/runs?branch=main&head_sha=m&per_page=1': { workflow_runs: [{ status: 'completed', conclusion: 'success' }] },
     'commits/abc/status': { statuses: [{ context: 'ai-review', state: 'success' }] },
     'issues/1/comments': [],
     graphql: { data: { repository: { pullRequest: { reviewThreads: { pageInfo: { hasNextPage: false }, nodes: [{ isResolved: true }, { isResolved: false }] } } } } },
@@ -76,6 +77,13 @@ for (const [state, want] of [['success', 'success'], ['pending', 'pending'], ['e
   test(`ai-review の読み取り: ${state}`, async () => {
     const s = await setup({ 'commits/abc/status': { statuses: [{ context: 'ai-review', state }] } }).api.snapshot(1);
     assert.equal(s.aiReview, want);
+  });
+
+for (const [name, list, want] of [['なし', [], 'missing'], ['実行中', [{ status: 'in_progress' }], 'pending'],
+  ['失敗', [{ status: 'completed', conclusion: 'failure' }], 'failure']])
+  test(`main のビルドは main の実行だけを見る: ${name}`, async () => {
+    const key = 'actions/workflows/build-apk.yml/runs?branch=main&head_sha=m&per_page=1';
+    assert.equal((await setup({ [key]: { workflow_runs: list } }).api.snapshot(1)).mainBuild, want);
   });
 
 test('候補は ai-review が成功している PR だけ', async () => {
