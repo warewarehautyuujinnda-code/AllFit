@@ -2,10 +2,13 @@ package com.hinata.fitlog.domain
 
 import com.hinata.fitlog.data.GoogleHealthExercise
 import com.hinata.fitlog.data.entity.RunningEntity
+import com.hinata.fitlog.data.entity.StrengthEntity
+import com.hinata.fitlog.data.entity.StrengthRecordWithSets
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneOffset
 import kotlin.math.exp
+import kotlin.random.Random
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -267,5 +270,124 @@ class RunningInsightsTest {
             listOf(ghRun(yesterday, km = 6.0, minutes = 36.0)),
         )
         assertEquals(3, todayLimitOf(merged.records, today).runCount)
+    }
+
+    // ---- 脚トレのあとのラン ----
+
+    private val start = LocalDate.of(2026, 1, 5)
+
+    private fun training(date: LocalDate, part: BodyPart = BodyPart.LEG) = StrengthRecordWithSets(
+        StrengthEntity(date = date.toString(), ex = "種目", part = part.id),
+        emptyList(),
+    )
+
+    /** 2日おきのラン。前の日に脚トレをした回は [effect] だけ遅い */
+    private fun runsAfterLegDays(
+        count: Int,
+        effect: Double,
+        noise: Double,
+        seed: Int = 1,
+    ): Pair<List<HeartRateRun>, List<StrengthRecordWithSets>> {
+        val random = Random(seed)
+        val strength = mutableListOf(training(start.minusDays(5)))
+        val runs = (0 until count).map { i ->
+            val date = start.plusDays(i * 2L)
+            val afterLegs = random.nextDouble() < 0.4
+            if (afterLegs) strength += training(date.minusDays(1))
+            val speed = 9.0 * (1 + (random.nextDouble() * 2 - 1) * noise)
+            hrRun(date, if (afterLegs) speed * (1 - effect) else speed)
+        }
+        return runs to strength
+    }
+
+    @Test
+    fun `脚トレの1日後と2日後だけを脚トレ後に数える`() {
+        // 6日ごとに脚トレ、ランは毎日。最初と最後の2回ずつは、比べる前後の回が足りない
+        val strength = (0 until 10).map { training(start.plusDays(it * 6L)) }
+        val runs = (0 until 60).map { hrRun(start.plusDays(it.toLong()), 9.0) }
+        val finding = legRunFindingOf(runs, strength)
+        assertEquals(19, finding.after.count) // 1日後と2日後が10回ずつ、最初の1回を除く
+        assertEquals(28, finding.others.count) // 3〜5日後が10回ずつ、最後の2回を除く。脚トレ当日は入れない
+    }
+
+    @Test
+    fun `脚以外の筋トレは数えない`() {
+        val runs = (0 until 30).map { hrRun(start.plusDays(it * 2L), 9.0) }
+        val finding = legRunFindingOf(runs, listOf(training(start, BodyPart.CHEST)))
+        assertEquals(0, finding.after.count)
+        assertEquals(0, finding.others.count)
+    }
+
+    @Test
+    fun `脚トレの記録が無ければ記録をためている途中`() {
+        val runs = (0 until 30).map { hrRun(start.plusDays(it * 2L), 9.0) }
+        val finding = legRunFindingOf(runs, emptyList())
+        assertEquals(InsightVerdict.NOT_ENOUGH, finding.verdict)
+        assertEquals(0, finding.others.count)
+    }
+
+    @Test
+    fun `脚トレを始める前のランは使わない`() {
+        val runs = (0 until 30).map { hrRun(start.plusDays(it * 2L), 9.0) }
+        val finding = legRunFindingOf(runs, listOf(training(start.plusDays(39))))
+        assertEquals(1, finding.after.count) // 40日目
+        assertEquals(7, finding.others.count) // 42〜54日目
+    }
+
+    @Test
+    fun `片方が7回なら平均を出さず8回なら比べる`() {
+        // 4日ごとに脚トレ、その1日後と3日後に走る。前後の足りない両端を除くと、回数は両方とも cycles - 2
+        fun finding(cycles: Int): LegRunFinding {
+            val days = (0 until cycles).map { start.plusDays(it * 4L) }
+            return legRunFindingOf(
+                days.flatMap { listOf(hrRun(it.plusDays(1), 9.0), hrRun(it.plusDays(3), 9.0)) },
+                days.map { training(it) },
+            )
+        }
+        val seven = finding(9)
+        assertEquals(7, seven.after.count)
+        assertEquals(InsightVerdict.NOT_ENOUGH, seven.verdict)
+        assertNull(seven.after.meanPct)
+        assertTrue(seven.note!!.contains("あと1回"))
+        val eight = finding(10)
+        assertEquals(8, eight.after.count)
+        assertEquals(InsightVerdict.NO_DIFFERENCE, eight.verdict)
+        assertNotNull(eight.after.meanPct)
+    }
+
+    @Test
+    fun `脚トレのあと5パーセント遅い人には傾向を出す`() {
+        val (runs, strength) = runsAfterLegDays(60, effect = 0.05, noise = 0.015)
+        val finding = legRunFindingOf(runs, strength)
+        assertEquals(InsightVerdict.LIKELY, finding.verdict)
+        val diff = finding.after.meanPct!! - finding.others.meanPct!!
+        assertTrue("差は$diff", diff in -7.0..-3.0)
+    }
+
+    @Test
+    fun `影響の無い人に傾向と言うのはまれ`() {
+        val wrong = (1..60).count { seed ->
+            val (runs, strength) = runsAfterLegDays(60, effect = 0.0, noise = 0.06, seed = seed)
+            legRunFindingOf(runs, strength).verdict == InsightVerdict.LIKELY
+        }
+        assertTrue("60人中 $wrong 人で誤って傾向と出た", wrong <= 6)
+    }
+
+    @Test
+    fun `全体で伸びているだけなら調子は0付近`() {
+        val runs = (0 until 40).map { hrRun(start.plusDays(it * 3L), 8.0 + it * 0.05) }
+        // 1回おきに、ランの前の日に脚トレをする
+        val strength = runs.filterIndexed { i, _ -> i % 2 == 0 }.map { training(it.date.minusDays(1)) }
+        val finding = legRunFindingOf(runs, strength)
+        assertEquals(0.0, finding.after.meanPct!!, 0.2)
+        assertEquals(0.0, finding.others.meanPct!!, 0.2)
+    }
+
+    @Test
+    fun `記録が空でも落ちない`() {
+        val insights = runningInsightsOf(RunHistory(), emptyList(), today)
+        assertEquals(RunningMeterStatus.NO_HEART_RATE, insights.meter.status)
+        assertNull(insights.limit.limitKm)
+        assertEquals(InsightVerdict.NOT_ENOUGH, insights.leg.verdict)
     }
 }

@@ -2,6 +2,7 @@ package com.hinata.fitlog.domain
 
 import com.hinata.fitlog.data.GoogleHealthExercise
 import com.hinata.fitlog.data.entity.RunningEntity
+import com.hinata.fitlog.data.entity.StrengthRecordWithSets
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
@@ -177,5 +178,91 @@ fun todayLimitOf(records: List<RunningEntity>, today: LocalDate): TodayLimit {
         // わずかに足すのは、6.0 × 1.1 のような計算の誤差で1つ下に切り捨てないため
         limitKm = longest?.let { floor(it * LIMIT_RATIO * 10 + 1e-6) / 10 },
         todayKm = runs.filter { it.first == 0L }.maxOfOrNull { it.second },
+    )
+}
+
+/**
+ * 脚トレのあとのランが重くなるか。[after] は脚トレの1〜2日後、[others] はそれ以外の日。
+ * [InsightGroup.meanPct] は、同じ心拍に換算した速さが前後の回の平均より何%速いか
+ */
+data class LegRunFinding(
+    val verdict: InsightVerdict,
+    val after: InsightGroup,
+    val others: InsightGroup,
+    /** 足りない回数。比べられるときは null */
+    val note: String?,
+)
+
+private const val RUN_NEIGHBOURS = 3
+private const val RUN_MIN_NEIGHBOURS = 2
+private const val RUN_NEIGHBOUR_DAYS = 45L
+private const val LEG_AFTER_DAYS = 2L
+private const val LEG_MIN_DIFF_PCT = 1.5
+
+/** 日ごとに、換算した速さが前後の回の平均より何%速いか。前後の回が足りない日は入れない */
+private fun runDeviationsOf(runs: List<HeartRateRun>): List<Pair<LocalDate, Double>> {
+    if (runs.isEmpty()) return emptyList()
+    val reference = median(runs.map { it.avgHr })
+    val days = runs.nearReference(reference).groupBy { it.date }.toSortedMap()
+        .map { (date, ofDay) -> date to ofDay.map { adjustedSpeed(it, reference) }.average() }
+    return days.mapIndexedNotNull { i, (date, speed) ->
+        fun near(other: LocalDate) = abs(ChronoUnit.DAYS.between(date, other)) <= RUN_NEIGHBOUR_DAYS
+        val before = days.subList(0, i).takeLast(RUN_NEIGHBOURS).filter { near(it.first) }
+        val after = days.drop(i + 1).take(RUN_NEIGHBOURS).filter { near(it.first) }
+        // 前後を同じ数にそろえる。片側だけだと、走力が伸びている分がそのまま調子に見えてしまう
+        val size = minOf(before.size, after.size)
+        if (size < RUN_MIN_NEIGHBOURS) return@mapIndexedNotNull null
+        val baseline = (before.takeLast(size) + after.take(size)).map { it.second }.average()
+        date to (speed / baseline - 1.0) * 100.0
+    }
+}
+
+/** 脚トレの1〜2日後のランを、それ以外の日のランと比べる */
+fun legRunFindingOf(runs: List<HeartRateRun>, strength: List<StrengthRecordWithSets>): LegRunFinding {
+    val legDays = strength.filter { bodyPartOf(it.record) == BodyPart.LEG }
+        .mapNotNull { parseDate(it.record.date) }.toSet()
+    val firstLegDay = legDays.minOrNull()
+    val (after, others) = runDeviationsOf(runs)
+        // 脚トレを記録し始める前は、していないのか記録が無いのか分からないので使わない。
+        // 脚トレと同じ日のランは、どちらが先か分からないので使わない
+        .filter { (date, _) -> firstLegDay != null && date > firstLegDay && date !in legDays }
+        .partition { (date, _) -> (1..LEG_AFTER_DAYS).any { date.minusDays(it) in legDays } }
+        .let { (a, b) -> a.map { it.second } to b.map { it.second } }
+
+    val enough = after.size >= INSIGHT_MIN_GROUP && others.size >= INSIGHT_MIN_GROUP
+    fun group(label: String, values: List<Double>) =
+        InsightGroup(label, values.size, if (enough) values.average() else null)
+    val a = group("脚トレの1〜2日後", after)
+    val b = group("それ以外", others)
+    if (!enough) {
+        val note = listOf(a, b).filter { it.count < INSIGHT_MIN_GROUP }
+            .joinToString("、") { "「${it.label}」があと${INSIGHT_MIN_GROUP - it.count}回" } + "で比べられます"
+        return LegRunFinding(InsightVerdict.NOT_ENOUGH, a, b, note)
+    }
+    // 今は条件が1つなので補正しても値は同じ。条件を足したら、ここに一緒に入れて基準を厳しくする
+    val p = permutationPValue(after, others)
+    val adjusted = holmAdjust(mapOf("leg" to p)).getValue("leg")
+    val large = abs(after.average() - others.average()) >= LEG_MIN_DIFF_PCT
+    val verdict = when {
+        large && adjusted < 0.05 -> InsightVerdict.LIKELY
+        large && p < 0.10 -> InsightVerdict.HINT
+        else -> InsightVerdict.NO_DIFFERENCE
+    }
+    return LegRunFinding(verdict, a, b, note = null)
+}
+
+data class RunningInsights(val meter: RunningMeter, val limit: TodayLimit, val leg: LegRunFinding)
+
+/** ラン研究所の画面に出すものをまとめて計算する */
+fun runningInsightsOf(
+    history: RunHistory,
+    strength: List<StrengthRecordWithSets>,
+    today: LocalDate,
+): RunningInsights {
+    val runs = heartRateRunsOf(history)
+    return RunningInsights(
+        meter = runningMeterOf(runs, today),
+        limit = todayLimitOf(history.records, today),
+        leg = legRunFindingOf(runs, strength),
     )
 }
