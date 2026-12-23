@@ -5,8 +5,8 @@ import com.hinata.fitlog.data.AppDatabase
 import com.hinata.fitlog.data.FitLogRepository
 import com.hinata.fitlog.data.GoogleHealthData
 import com.hinata.fitlog.data.GoogleHealthRules
-import com.hinata.fitlog.data.InputDraftStore
 import com.hinata.fitlog.data.GoogleHealthStore
+import com.hinata.fitlog.data.InputDraftStore
 import com.hinata.fitlog.data.RestTimer
 import com.hinata.fitlog.data.RunningRepository
 import com.hinata.fitlog.data.ServerSync
