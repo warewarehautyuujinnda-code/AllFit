@@ -7,15 +7,16 @@ import com.hinata.fitlog.FitLogApp
 import com.hinata.fitlog.data.entity.ExerciseEntity
 import com.hinata.fitlog.data.entity.StrengthEntity
 import com.hinata.fitlog.data.entity.StrengthRecordWithSets
-import com.hinata.fitlog.data.entity.StrengthSetEntity
 import com.hinata.fitlog.data.entity.WeeklyPlanEntity
 import com.hinata.fitlog.data.entity.WeeklyStrengthTargetEntity
 import com.hinata.fitlog.data.isoNow
 import com.hinata.fitlog.domain.BodyPart
+import com.hinata.fitlog.domain.SetValues
 import com.hinata.fitlog.domain.StrengthPlanProgress
 import com.hinata.fitlog.domain.parseOptionalDouble
 import com.hinata.fitlog.domain.parseOptionalInt
 import com.hinata.fitlog.domain.parseOptionalRpe
+import com.hinata.fitlog.domain.setChangesOf
 import com.hinata.fitlog.domain.strengthProgressOf
 import com.hinata.fitlog.domain.weekStartOf
 import com.hinata.fitlog.domain.weeklyPlanFor
@@ -106,12 +107,7 @@ class StrengthViewModel(app: Application) : AndroidViewModel(app) {
         val ex = exText.trim()
         if (date.isBlank() || ex.isEmpty() || sets.isEmpty()) return false
 
-        val parsedSets = sets.map { draft ->
-            val weight = parseOptionalDouble(draft.weight) ?: return false
-            val reps = parseOptionalInt(draft.reps) ?: return false
-            val rpe = parseOptionalRpe(draft.rpe) ?: return false
-            Triple(weight.value, reps.value, rpe.value)
-        }
+        val parsedSets = parseSets(sets) ?: return false
 
         val record = StrengthEntity(
             date = date,
@@ -120,11 +116,32 @@ class StrengthViewModel(app: Application) : AndroidViewModel(app) {
             memo = memo.trim().ifEmpty { null },
             createdAt = isoNow(),
         )
-        val setEntities = parsedSets.mapIndexed { index, (weight, reps, rpe) ->
-            StrengthSetEntity(recordId = record.id, setIndex = index, weight = weight, reps = reps, rpe = rpe)
-        }
+        val setEntities = setChangesOf(record.id, current = emptyList(), edited = parsedSets).upserts
 
         viewModelScope.launch { repository.save(record, setEntities) }
+        return true
+    }
+
+    /** 数値として読めない入力が1つでもあれば null */
+    private fun parseSets(sets: List<SetDraft>): List<SetValues>? = sets.map { draft ->
+        SetValues(
+            weight = (parseOptionalDouble(draft.weight) ?: return null).value,
+            reps = (parseOptionalInt(draft.reps) ?: return null).value,
+            rpe = (parseOptionalRpe(draft.rpe) ?: return null).value,
+        )
+    }
+
+    /**
+     * 保存済みの記録の日付・セット・メモを直す。id・登録日時・種目・部位は元のまま残す
+     * （登録日時は「じぶん研究所」が時間帯と順番の判定に使うため）。
+     * @return 入力が正しく保存できたら true
+     */
+    fun update(original: StrengthRecordWithSets, date: String, sets: List<SetDraft>, memo: String): Boolean {
+        if (date.isBlank() || sets.isEmpty()) return false
+        val parsedSets = parseSets(sets) ?: return false
+        val record = original.record.copy(date = date, memo = memo.trim().ifEmpty { null })
+        val changes = setChangesOf(record.id, original.sets, parsedSets)
+        viewModelScope.launch { repository.update(record, changes) }
         return true
     }
 
