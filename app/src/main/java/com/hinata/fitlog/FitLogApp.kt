@@ -12,6 +12,7 @@ import com.hinata.fitlog.data.ServerSync
 import com.hinata.fitlog.data.ServerSyncStore
 import com.hinata.fitlog.data.StrengthRepository
 import com.hinata.fitlog.data.TabVisibilityStore
+import com.hinata.fitlog.data.MenuChoiceStore
 import com.hinata.fitlog.data.WeightGoalStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -47,6 +48,9 @@ class FitLogApp : Application() {
 
     /** 表示するタブの保存先。設定タブと下部ナビゲーションの両方から同じ値を読む */
     val tabVisibilityStore: TabVisibilityStore by lazy { TabVisibilityStore(this) }
+
+    /** ホームで選んだ、今日の部位・時間・調子の保存先 */
+    val menuChoiceStore: MenuChoiceStore by lazy { MenuChoiceStore(this) }
 
     val planRepository: PlanRepository by lazy { PlanRepository(database) }
 

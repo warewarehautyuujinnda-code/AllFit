@@ -6,6 +6,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -14,6 +16,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -29,8 +33,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hinata.fitlog.data.ExerciseAdvice
 import com.hinata.fitlog.data.JudgmentRules
+import com.hinata.fitlog.data.MENU_EASY
+import com.hinata.fitlog.data.MENU_NORMAL
 import com.hinata.fitlog.data.TodayJudgment
 import com.hinata.fitlog.data.TodayRecommendationUi
+import com.hinata.fitlog.domain.MENU_MINUTES
+import com.hinata.fitlog.domain.MenuChoice
+import com.hinata.fitlog.domain.PlannedExercise
+import com.hinata.fitlog.domain.TodayMenu
 import com.hinata.fitlog.ui.theme.EspressoCard
 import com.hinata.fitlog.ui.theme.EspressoColors
 import com.hinata.fitlog.ui.theme.EspressoNestedPanel
@@ -38,6 +48,7 @@ import com.hinata.fitlog.ui.theme.EspressoNestedPanel
 /**
  * ホーム画面の「今日のおすすめ」。ラズパイの judge.py が毎朝出す判定（コンディション・今日の筋トレ・ラン）を出す。
  * 判定の中身はラズパイ側で決まり、ここでは出すだけ（数字の調整はラズパイの judge_config.py）。
+ * 部位・時間・調子は本人が選び直せる（[MenuChooser]、当てはめ方は domain/TodayMenu.kt）。
  *
  * @param onExerciseClick 筋トレのおすすめ種目をタップしたとき。その種目の記録画面を、おすすめを入れた状態で開く
  */
@@ -46,6 +57,8 @@ fun TodayRecommendationSection(
     ui: TodayRecommendationUi,
     onRefresh: () -> Unit,
     onExerciseClick: (ExerciseAdvice) -> Unit = {},
+    menu: TodayMenu? = null,
+    onMenuChoice: (MenuChoice) -> Unit = {},
 ) {
     val judgment = ui.judgment
     when {
@@ -89,7 +102,7 @@ fun TodayRecommendationSection(
                 )
             }
         }
-        else -> RecommendationCard(judgment, ui, onRefresh, onExerciseClick)
+        else -> RecommendationCard(judgment, ui, menu, onRefresh, onExerciseClick, onMenuChoice)
     }
 }
 
@@ -97,8 +110,10 @@ fun TodayRecommendationSection(
 private fun RecommendationCard(
     j: TodayJudgment,
     ui: TodayRecommendationUi,
+    menu: TodayMenu?,
     onRefresh: () -> Unit,
     onExerciseClick: (ExerciseAdvice) -> Unit,
+    onMenuChoice: (MenuChoice) -> Unit,
 ) {
     EspressoCard(modifier = Modifier.fillMaxWidth()) {
         Column(
@@ -151,19 +166,29 @@ private fun RecommendationCard(
                 ) {
                     SectionLabel("筋トレ")
                     Text(
-                        j.strength.message,
+                        menu?.message ?: j.strength.message,
                         style = MaterialTheme.typography.titleSmall,
                         color = EspressoColors.CreamText,
                     )
-                    j.strength.notes.forEach { MutedText("※ $it") }
-                    j.strength.exercises.forEachIndexed { idx, advice ->
+                    if (menu != null) {
+                        MenuChooser(menu, onMenuChoice)
+                    } else if (j.strength.options == null && !j.strength.done) {
+                        MutedText("部位と時間を選べるようにするには、ラズパイの fitlog-server を v12 にしてください")
+                    }
+                    (menu?.notes ?: j.strength.notes).forEach { MutedText("※ $it") }
+                    val exercises = menu?.exercises ?: j.strength.exercises.map { PlannedExercise(it) }
+                    exercises.forEachIndexed { idx, planned ->
+                        val advice = planned.advice
                         if (idx > 0) {
                             HorizontalDivider(
                                 modifier = Modifier.padding(vertical = 2.dp),
                                 color = EspressoColors.Hairline,
                             )
                         }
-                        ExerciseRow(advice, onClick = { onExerciseClick(advice) })
+                        ExerciseRow(planned, onClick = { onExerciseClick(advice) })
+                    }
+                    menu?.removed?.takeIf { it.isNotEmpty() }?.let {
+                        MutedText("時間に合わせて外した種目: ${it.joinToString("・")}")
                     }
 
                     HorizontalDivider(
@@ -172,13 +197,14 @@ private fun RecommendationCard(
                     )
 
                     SectionLabel("ラン")
+                    val run = menu?.run ?: j.run
                     Text(
-                        j.run.message,
+                        run.message,
                         style = MaterialTheme.typography.bodyLarge,
                         fontWeight = FontWeight.SemiBold,
                         color = EspressoColors.CreamText,
                     )
-                    j.run.notes.forEach { MutedText("※ $it") }
+                    run.notes.forEach { MutedText("※ $it") }
                 }
             }
 
@@ -202,12 +228,88 @@ private fun RecommendationCard(
     }
 }
 
+/** 部位・時間・調子を選ぶところ。選ぶとその場でメニューが変わる（ラズパイにつながっていなくてもよい） */
+@Composable
+private fun MenuChooser(menu: TodayMenu, onChoice: (MenuChoice) -> Unit) {
+    val choice = menu.choice
+    ChipRow("部位") {
+        menu.options.forEach { option ->
+            ChoiceChip(
+                text = option.label + if (option.recommended) " ★" else "",
+                selected = option.day == menu.selectedDay,
+                onClick = { onChoice(choice.copy(day = option.day)) },
+            )
+        }
+    }
+    if (menu.selectedDay != null) {
+        ChipRow("時間") {
+            (listOf<Int?>(null) + MENU_MINUTES).forEach { minutes ->
+                ChoiceChip(
+                    text = minutes?.let { "${it}分" } ?: "いつもどおり",
+                    selected = minutes == choice.minutes,
+                    onClick = { onChoice(choice.copy(minutes = minutes)) },
+                )
+            }
+        }
+        ChipRow("調子") {
+            listOf(MENU_NORMAL to "ふつう", MENU_EASY to "軽め").forEach { (id, label) ->
+                ChoiceChip(
+                    text = label,
+                    selected = id == menu.intensity,
+                    onClick = { onChoice(choice.copy(intensity = id)) },
+                )
+            }
+        }
+        menu.summary?.let {
+            Text(it, style = MaterialTheme.typography.bodyMedium, color = EspressoColors.SandGoldSoftText)
+        }
+    }
+    if (choice != MenuChoice()) {
+        TextButton(onClick = { onChoice(MenuChoice()) }) {
+            Text("おすすめに戻す", color = EspressoColors.SandGold)
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ChipRow(label: String, chips: @Composable () -> Unit) {
+    Row {
+        Text(
+            label,
+            style = MaterialTheme.typography.labelMedium,
+            color = EspressoColors.StoneMutedText,
+            modifier = Modifier.padding(top = 16.dp, end = 8.dp),
+        )
+        // 選択肢が隠れないよう、入りきらない分は折り返す
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) { chips() }
+    }
+}
+
+@Composable
+private fun ChoiceChip(text: String, selected: Boolean, onClick: () -> Unit) {
+    FilterChip(
+        selected = selected,
+        onClick = onClick,
+        // 色だけで伝えないよう、選んでいるものには ✓ を付ける
+        label = { Text(if (selected) "✓ $text" else text) },
+        colors = FilterChipDefaults.filterChipColors(
+            labelColor = EspressoColors.CreamText,
+            selectedContainerColor = EspressoColors.SandGoldSoft,
+            selectedLabelColor = EspressoColors.SandGoldSoftText,
+        ),
+    )
+}
+
 /**
  * 種目ごとの今日の目標。例: ラットプルダウン [↑ 重さを上げる] › / 52.5kg × 6〜12回 RPE 7〜9 / 前回…
  * 行全体をタップすると、その種目の記録画面がおすすめを入れた状態で開く（右端の › がそのしるし）。
  */
 @Composable
-private fun ExerciseRow(e: ExerciseAdvice, onClick: () -> Unit) {
+private fun ExerciseRow(planned: PlannedExercise, onClick: () -> Unit) {
+    val e = planned.advice
     val highlight = e.action == "重さを上げる" || e.action == "回数を伸ばす"
     Column(
         modifier = Modifier
@@ -251,7 +353,7 @@ private fun ExerciseRow(e: ExerciseAdvice, onClick: () -> Unit) {
             )
         }
         Text(
-            e.target + if (e.rpe.isNotBlank()) "　RPE ${e.rpe}" else "",
+            e.target + (e.sets?.let { "　${it}セット" } ?: "") + if (e.rpe.isNotBlank()) "　RPE ${e.rpe}" else "",
             style = MaterialTheme.typography.bodyMedium,
             color = EspressoColors.CreamText,
             modifier = Modifier.padding(top = 2.dp),
@@ -260,6 +362,7 @@ private fun ExerciseRow(e: ExerciseAdvice, onClick: () -> Unit) {
             .filterNotNull()
             .joinToString("・")
         if (detail.isNotEmpty()) MutedText(detail)
+        planned.change?.let { MutedText(it) }
     }
 }
 
