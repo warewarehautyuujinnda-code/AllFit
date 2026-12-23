@@ -64,6 +64,8 @@
   ランの案内も必ず合わせる。短くした日を次の手本にしない決まりは `judge.py` の `template_day_of` にある。
   最後に取れた判定は `ServerSyncStore` に保存して家の外でも出す。ラズパイの判定の写しで記録ではないので、書き出しJSONには入れない。
   返事の形を変えたら、ラズパイ側の `schema_version` と `JudgmentRules.SUPPORTED_SCHEMA` を合わせて上げる。
+  項目を足すだけのときは上げない（古いアプリは知らない項目を読み飛ばすので、上げると逆に判定を受け取れなくなる）。
+  上げるのは、今ある項目を消す・名前や意味を変えるとき。
 - Google Health の食事（カロリー・PFC）と運動（ラン）は、ラズパイが Google Health API で取り込んでいる。
   FitLog はラズパイの `GET /api/google-health`（合言葉は同じ `X-FitLog-Token`、fitlog-server v9 から）でその写しを受け取り、
   ホームの摂取カロリー・食事タブ・ランニングタブ・今週のラン目標に出す（Issue #117）。
