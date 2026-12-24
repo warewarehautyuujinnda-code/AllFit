@@ -166,6 +166,6 @@ private fun distanceClose(a: Double, b: Double): Boolean =
     abs(a - b) <= max(0.5, max(a, b) * 0.15)
 
 /** "2026-12-14T03:30:00Z" も "2026-12-14T12:30:00+09:00" も読む。読めなければ null */
-private fun parseInstant(text: String): Instant? =
+internal fun parseInstant(text: String): Instant? =
     runCatching { OffsetDateTime.parse(text).toInstant() }.getOrNull()
         ?: runCatching { Instant.parse(text) }.getOrNull()

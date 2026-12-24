@@ -3,6 +3,7 @@ package com.hinata.fitlog.ui.running
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -12,12 +13,18 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Science
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -48,13 +55,14 @@ import com.hinata.fitlog.running.hasTrackingPermissions
 import com.hinata.fitlog.running.trackingPermissions
 import com.hinata.fitlog.ui.common.GoogleHealthStatusLine
 import com.hinata.fitlog.ui.theme.EspressoCard
+import com.hinata.fitlog.ui.theme.EspressoColors
 import com.hinata.fitlog.ui.theme.EspressoScreenHeader
 import java.time.LocalDate
 import kotlinx.coroutines.launch
 
 /**
  * ランニングタブの入り口。
- * メイン（グラフ+タイマー+直近3件）→ 手入力 / 一覧 → 詳細 の画面をタブ内の状態で切り替える。
+ * メイン（グラフ+タイマー+直近3件）→ 手入力 / ラン研究所 / 一覧 → 詳細 の画面をタブ内の状態で切り替える。
  * 筋トレタブと同様、下部ナビゲーションの構成は変えたくないため、入れ子の NavHost は作らない。
  */
 private sealed interface RunningRoute {
@@ -62,6 +70,7 @@ private sealed interface RunningRoute {
     data object ManualEntry : RunningRoute
     data object List : RunningRoute
     data class Detail(val runId: String) : RunningRoute
+    data object Insight : RunningRoute
 }
 
 /** タブ切替・画面回転・プロセス再生成をまたいで開いていた画面を維持するための Saver */
@@ -72,12 +81,14 @@ private val RunningRouteSaver = listSaver<RunningRoute, String>(
             RunningRoute.ManualEntry -> listOf("manual")
             RunningRoute.List -> listOf("list")
             is RunningRoute.Detail -> listOf("detail", route.runId)
+            RunningRoute.Insight -> listOf("insight")
         }
     },
     restore = { saved ->
         when (saved.firstOrNull()) {
             "manual" -> RunningRoute.ManualEntry
             "list" -> RunningRoute.List
+            "insight" -> RunningRoute.Insight
             "detail" -> saved.getOrNull(1)?.let { RunningRoute.Detail(it) } ?: RunningRoute.Main
             else -> RunningRoute.Main
         }
@@ -102,7 +113,10 @@ fun RunningScreen(viewModel: RunningViewModel = viewModel()) {
             onOpenList = { route = RunningRoute.List },
             onOpenManualEntry = { route = RunningRoute.ManualEntry },
             onOpenDetail = { item -> route = RunningRoute.Detail(item.id) },
+            onOpenInsight = { route = RunningRoute.Insight },
         )
+
+        RunningRoute.Insight -> RunningInsightScreen(onBack = { route = RunningRoute.Main })
 
         RunningRoute.ManualEntry -> RunningManualEntryScreen(
             onBack = { route = RunningRoute.Main },
@@ -155,6 +169,7 @@ private fun RunningMainScreen(
     onOpenList: () -> Unit,
     onOpenManualEntry: () -> Unit,
     onOpenDetail: (RunningEntity) -> Unit,
+    onOpenInsight: () -> Unit,
 ) {
     val context = LocalContext.current
     val items by viewModel.items.collectAsState()
@@ -213,6 +228,22 @@ private fun RunningMainScreen(
                 onMetricChange = viewModel::selectTrendMetric,
                 modifier = Modifier.padding(top = 12.dp),
             )
+
+            OutlinedButton(
+                onClick = onOpenInsight,
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, EspressoColors.Border),
+                colors = ButtonDefaults.outlinedButtonColors(
+                    containerColor = EspressoColors.Surface,
+                    contentColor = EspressoColors.CreamText,
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 12.dp),
+            ) {
+                Icon(Icons.Filled.Science, contentDescription = null, modifier = Modifier.size(18.dp))
+                Text("ラン研究所", modifier = Modifier.padding(start = 4.dp))
+            }
 
             TimerCard(
                 state = trackState,

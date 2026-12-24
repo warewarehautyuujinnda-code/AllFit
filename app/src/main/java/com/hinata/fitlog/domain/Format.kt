@@ -100,3 +100,10 @@ fun formatElapsed(totalSeconds: Long): String {
         String.format(Locale.US, "%02d:%02d", m, s)
     }
 }
+
+/**
+ * 距離(km)を小数第2位まで、余分な0を付けずに表示する（例: 6.62 / 6.6 / 6）。
+ * 上限との比較のように、小数第1位に丸めると同じ数字に見えてしまう場所で使う。
+ */
+fun formatKm(value: Double): String =
+    String.format(Locale.US, "%.2f", value).trimEnd('0').trimEnd('.')
