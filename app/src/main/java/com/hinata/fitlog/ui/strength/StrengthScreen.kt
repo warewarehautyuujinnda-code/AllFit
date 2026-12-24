@@ -116,8 +116,6 @@ fun StrengthScreen(
 ) {
     val items by viewModel.items.collectAsState()
     val exercises by viewModel.exercises.collectAsState()
-    val pendingExercises by viewModel.pendingExercises.collectAsState()
-    val weekTargets by viewModel.weekTargets.collectAsState()
 
     var route by rememberSaveable(stateSaver = StrengthRouteSaver) {
         mutableStateOf<StrengthRoute>(StrengthRoute.Calendar)
@@ -193,7 +191,6 @@ fun StrengthScreen(
             records = items,
             exercises = exercises,
             today = today,
-            plannedExercises = pendingExercises,
             snackbarHostState = snackbarHostState,
             onBack = { route = StrengthRoute.Calendar },
             onPick = { ref -> route = StrengthRoute.Input(ref) },
@@ -214,7 +211,6 @@ fun StrengthScreen(
                 description = null,
                 lastRecord = null,
                 lastMemoRecord = null,
-                weekTarget = null,
                 initialSets = original.sets.sortedBy { it.setIndex }.map { set ->
                     SetDraft(
                         weight = set.weight?.let(::inputTextOf).orEmpty(),
@@ -266,7 +262,6 @@ fun StrengthScreen(
                 lastMemoRecord = items.firstOrNull {
                     it.record.ex == ref.ex && !it.record.memo.isNullOrBlank()
                 },
-                weekTarget = weekTargets.firstOrNull { it.exerciseName.trim() == ref.ex.trim() },
                 recommendation = current.recommendation,
                 initialSets = current.prefill,
                 draft = draft,

@@ -53,7 +53,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.hinata.fitlog.data.RestTimer
 import com.hinata.fitlog.data.entity.StrengthRecordWithSets
-import com.hinata.fitlog.data.entity.WeeklyStrengthTargetEntity
 import com.hinata.fitlog.domain.DraftSet
 import com.hinata.fitlog.domain.ExerciseRef
 import com.hinata.fitlog.domain.InputDraft
@@ -130,7 +129,6 @@ fun SetInputScreen(
     description: String?,
     lastRecord: StrengthRecordWithSets?,
     lastMemoRecord: StrengthRecordWithSets?,
-    weekTarget: WeeklyStrengthTargetEntity?,
     snackbarHostState: SnackbarHostState,
     onDateChange: (String) -> Unit,
     onBack: () -> Unit,
@@ -232,15 +230,6 @@ fun SetInputScreen(
                     "前回のメモ(${lastMemoRecord.record.date}): $lastMemo",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 4.dp),
-                )
-            }
-
-            if (weekTarget != null) {
-                Text(
-                    "今週の目標: ${describeTarget(weekTarget)}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.padding(top = 4.dp),
                 )
             }
@@ -348,12 +337,6 @@ fun SetInputScreen(
                         value = set.reps,
                         onValueChange = { set.reps = it },
                         label = { Text("回数") },
-                        placeholder = {
-                            val targetReps = weekTarget?.targetReps
-                            if (index == 0 && targetReps != null) {
-                                Text(targetReps.toString())
-                            }
-                        },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier
@@ -452,11 +435,4 @@ private fun describeRecord(record: StrengthRecordWithSets): String {
         listOfNotNull(amount.ifEmpty { null }, rpe).joinToString(" ").ifEmpty { "-" }
     }
     return detail.ifEmpty { "記録あり" }
-}
-
-/** 目標の「回数×セット数」を表示用に整形する */
-private fun describeTarget(target: WeeklyStrengthTargetEntity): String {
-    val reps = target.targetReps?.let { "${it}回" }
-    val sets = target.targetSets?.let { "${it}セット" }
-    return listOfNotNull(reps, sets).joinToString("×").ifEmpty { "設定あり" }
 }

@@ -23,7 +23,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Edit
@@ -106,7 +105,6 @@ fun ExercisePickerScreen(
     records: List<StrengthRecordWithSets>,
     exercises: List<ExerciseEntity>,
     today: LocalDate,
-    plannedExercises: Set<String>,
     snackbarHostState: SnackbarHostState,
     onBack: () -> Unit,
     onPick: (ExerciseRef) -> Unit,
@@ -124,8 +122,8 @@ fun ExercisePickerScreen(
 
     val selectedPart = BodyPart.entries.getOrNull(tabIndex - 1)
     val lastPerformed = remember(records) { lastPerformedByExercise(records) }
-    val rows = remember(records, exercises, selectedPart, plannedExercises) {
-        exercisePickerRows(records, selectedPart, plannedExercises, exercises)
+    val rows = remember(records, exercises, selectedPart) {
+        exercisePickerRows(records, selectedPart, exercises)
     }
     val descriptions = remember(exercises) {
         exercises.associate { it.name.trim() to it.description }
@@ -207,7 +205,6 @@ fun ExercisePickerScreen(
                                 ref = ref,
                                 description = descriptions[ref.ex],
                                 elapsed = elapsedLabelOf(lastPerformed[ref.ex], today),
-                                planned = ref.ex in plannedExercises,
                                 menuExpanded = menuTarget?.ex == ref.ex,
                                 onClick = { onPick(ref) },
                                 onLongClick = { menuTarget = ref },
@@ -306,7 +303,6 @@ private fun ExerciseRow(
     ref: ExerciseRef,
     description: String?,
     elapsed: String?,
-    planned: Boolean,
     menuExpanded: Boolean,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
@@ -386,16 +382,6 @@ private fun ExerciseRow(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-            }
-            if (planned) {
-                Icon(
-                    Icons.Filled.Flag,
-                    contentDescription = "今週の計画に含まれる種目",
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier
-                        .size(16.dp)
-                        .padding(end = 8.dp),
-                )
             }
             if (elapsed != null) {
                 Text(
