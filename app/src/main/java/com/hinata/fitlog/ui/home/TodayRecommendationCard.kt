@@ -50,6 +50,7 @@ import com.hinata.fitlog.ui.theme.EspressoNestedPanel
  * 判定の中身はラズパイ側で決まり、ここでは出すだけ（数字の調整はラズパイの judge_config.py）。
  * 部位・時間・調子は本人が選び直せる（[MenuChooser]、当てはめ方は domain/TodayMenu.kt）。
  *
+ * @param doneToday 今日もう記録した種目の名前。「✓ 済み」を付ける
  * @param onExerciseClick 筋トレのおすすめ種目をタップしたとき。その種目の記録画面を、おすすめを入れた状態で開く
  */
 @Composable
@@ -58,6 +59,7 @@ fun TodayRecommendationSection(
     onRefresh: () -> Unit,
     onExerciseClick: (ExerciseAdvice) -> Unit = {},
     menu: TodayMenu? = null,
+    doneToday: Set<String> = emptySet(),
     onMenuChoice: (MenuChoice) -> Unit = {},
 ) {
     val judgment = ui.judgment
@@ -102,7 +104,7 @@ fun TodayRecommendationSection(
                 )
             }
         }
-        else -> RecommendationCard(judgment, ui, menu, onRefresh, onExerciseClick, onMenuChoice)
+        else -> RecommendationCard(judgment, ui, menu, doneToday, onRefresh, onExerciseClick, onMenuChoice)
     }
 }
 
@@ -111,6 +113,7 @@ private fun RecommendationCard(
     j: TodayJudgment,
     ui: TodayRecommendationUi,
     menu: TodayMenu?,
+    doneToday: Set<String>,
     onRefresh: () -> Unit,
     onExerciseClick: (ExerciseAdvice) -> Unit,
     onMenuChoice: (MenuChoice) -> Unit,
@@ -185,7 +188,7 @@ private fun RecommendationCard(
                                 color = EspressoColors.Hairline,
                             )
                         }
-                        ExerciseRow(planned, onClick = { onExerciseClick(advice) })
+                        ExerciseRow(planned, done = advice.exercise.trim() in doneToday, onClick = { onExerciseClick(advice) })
                     }
                     menu?.removed?.takeIf { it.isNotEmpty() }?.let {
                         MutedText("時間に合わせて外した種目: ${it.joinToString("・")}")
@@ -308,9 +311,9 @@ private fun ChoiceChip(text: String, selected: Boolean, onClick: () -> Unit) {
  * 行全体をタップすると、その種目の記録画面がおすすめを入れた状態で開く（右端の › がそのしるし）。
  */
 @Composable
-private fun ExerciseRow(planned: PlannedExercise, onClick: () -> Unit) {
+private fun ExerciseRow(planned: PlannedExercise, done: Boolean, onClick: () -> Unit) {
     val e = planned.advice
-    val highlight = e.action == "重さを上げる" || e.action == "回数を伸ばす"
+    val highlight = !done && (e.action == "重さを上げる" || e.action == "回数を伸ばす")
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -327,7 +330,7 @@ private fun ExerciseRow(planned: PlannedExercise, onClick: () -> Unit) {
                 modifier = Modifier.weight(1f),
             )
             Text(
-                JudgmentRules.actionLabel(e.action),
+                if (done) "✓ 済み" else JudgmentRules.actionLabel(e.action),
                 style = MaterialTheme.typography.labelSmall,
                 color = if (highlight) EspressoColors.SandGoldSoftText else EspressoColors.StoneMutedText,
                 modifier = Modifier
